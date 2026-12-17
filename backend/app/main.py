@@ -9,6 +9,8 @@ from app.api.routes import router
 from app.core.config import settings
 from app.core.db import init_db
 from app.core.logging import configure_logging, get_logger
+from app.services.ingest.service import IngestionService
+from app.services.retrieval.models import ModelRegistry
 from app.services.verify.service import VerificationService
 
 if settings.offline_mode:
@@ -26,18 +28,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings.models_dir.mkdir(parents=True, exist_ok=True)
     init_db(settings.db_path)
 
-    app.state.models_loaded = {
-        "embeddings": False,
-        "reranker": False,
-        "nli": False,
-        "span_detector": False,
-        "generator": False,
-    }
-    app.state.verify_service = VerificationService(db_path=settings.db_path)
+    registry = ModelRegistry(models_dir=settings.models_dir)
+    models_loaded = registry.load_startup_models()
+    ingestion_service = IngestionService(data_dir=settings.data_dir, db_path=settings.db_path)
+    verify_service = VerificationService(
+        registry=registry,
+        ingestion_service=ingestion_service,
+        db_path=settings.db_path,
+    )
+
+    app.state.model_registry = registry
+    app.state.ingestion_service = ingestion_service
+    app.state.verify_service = verify_service
+
     logger.info(
         "satyacheck_started",
         version=settings.app_version,
         offline_mode=settings.offline_mode,
+        models_loaded=models_loaded,
     )
     yield
     logger.info("satyacheck_stopped")

@@ -25,6 +25,24 @@ CREATE TABLE IF NOT EXISTS sources (
 CREATE INDEX IF NOT EXISTS idx_sources_workspace ON sources(workspace_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sources_ws_hash ON sources(workspace_id, content_hash);
 
+CREATE TABLE IF NOT EXISTS chunks (
+    id TEXT PRIMARY KEY,
+    source_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    file_type TEXT NOT NULL,
+    chunk_index INTEGER NOT NULL,
+    page INTEGER,
+    row_num INTEGER,
+    char_start INTEGER NOT NULL,
+    char_end INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_chunks_workspace ON chunks(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_chunks_source ON chunks(source_id);
+
 CREATE TABLE IF NOT EXISTS reports (
     id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL,

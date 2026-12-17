@@ -1,0 +1,30 @@
+# Single configuration file for SatyaCheck thresholds and scoring parameters
+
+retrieval:
+  chunk_target_tokens: 200
+  chunk_overlap_tokens: 40
+  top_k_dense: 10
+  top_k_bm25: 10
+  top_k_rerank: 3
+  rrf_k: 60
+  min_evidence_score: 0.15
+
+nli:
+  entailment_threshold: 0.55
+  contradiction_threshold: 0.55
+
+scoring:
+  # Cap reliability_score when any claim is contradicted
+  contradiction_reliability_cap: 0.35
+  # Verdict thresholds on reliability_score (0..1)
+  trustworthy_min_reliability: 0.75
+  partially_reliable_min_reliability: 0.45
+  misleading_min_reliability: 0.20
+  # Recommendation thresholds
+  accept_min_reliability: 0.75
+  reject_max_reliability: 0.35
+  # Trust tiers for source_credibility (0..1)
+  trust_tiers:
+    verified: 1.0
+    standard: 0.75
+    unverified: 0.40

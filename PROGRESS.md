@@ -24,7 +24,9 @@
 - [x] **Phase 1**: Skeleton, health, verify schema, Docker, offline model download script.
   - Built: FastAPI app (`backend/app/main.py`, `api/routes.py`), Pydantic v2 schemas (`schemas/health.py`, `schemas/verify.py`), SQLite schema (`core/db.py`), structured JSON logging (`core/logging.py`), `Dockerfile`, `docker-compose.yml`, `scripts/download_models.py`, pinned `backend/requirements.txt`.
   - Tests: `backend/tests/test_phase1_contract.py` — 3 passed in 0.55s; `docker compose config -q` passed.
-- [ ] **Phase 2**: MVP (Stage 2): ingestion, claims, evidence, NLI and rules, flagged spans, score, simple UI.
+- [x] **Phase 2**: MVP (Stage 2): ingestion, claims, evidence, NLI and rules, flagged spans, score, simple UI.
+  - Built: `core/thresholds.yaml` + `thresholds.py`, `services/ingest/{chunker,loaders,service}.py` (token chunking ~200/40 overlap, workspace isolation, filename sanitization, SHA-256 dedup, delete), `services/retrieval/{models,hybrid}.py` (FAISS + BM25 + RRF + CrossEncoder reranker + LRU cache), `services/verify/{claims,rules,nli,explanations,service}.py`, `services/scoring/scorer.py`, `POST/GET/DELETE /api/v1/sources`, and React+Vite+TS UI (`frontend/`).
+  - Tests: `pytest backend/tests/ -v` — 9 passed in 1.17s (including all 4 defect regressions); `frontend/` `tsc -b && vite build` passed.
 - [ ] **Phase 3**: Span detector, citation and self-contradiction checks, evaluation script.
 - [ ] **Phase 4**: Document Q&A.
 - [ ] **Phase 5**: Fine-tuning and calibration.

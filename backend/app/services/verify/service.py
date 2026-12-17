@@ -1,47 +1,303 @@
+from __future__ import annotations
+
 import json
+import re
 import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Optional
 
 from app.core.db import get_db_connection
 from app.core.logging import get_logger
-from app.schemas.verify import VerifyRequest, VerifyResponse
+from app.core.thresholds import thresholds
+from app.schemas.verify import ClaimResult, FlaggedSpan, VerifyRequest, VerifyResponse
+from app.services.ingest.chunker import chunk_text_by_tokens
+from app.services.ingest.service import IngestionService
+from app.services.retrieval.hybrid import HybridRetriever
+from app.services.retrieval.models import ModelRegistry
+from app.services.scoring.scorer import compute_scores
+from app.services.verify.claims import AtomicClaim, split_into_claims
+from app.services.verify.explanations import build_explanation
+from app.services.verify.nli import NLIChecker, NLIScores
+from app.services.verify.rules import check_rules
 
 logger = get_logger(__name__)
 
+_WORD_RE = re.compile(r"[a-zA-Z0-9]+")
+_STOPWORDS = {"the", "a", "an", "is", "are", "was", "were", "in", "on", "at", "to", "for", "of", "there"}
+
+
+def _lexical_overlap(claim: str, evidence: str) -> float:
+    c_words = {w.lower() for w in _WORD_RE.findall(claim)} - _STOPWORDS
+    e_words = {w.lower() for w in _WORD_RE.findall(evidence)} - _STOPWORDS
+    if not c_words:
+        return 0.0
+    return len(c_words & e_words) / len(c_words)
+
 
 class VerificationService:
-    """Phase 1 baseline verification service.
+    """Shared verification engine for both P2 (/verify) and P7 (/ask)."""
 
-    Full claim splitting, retrieval, NLI, rule checks, span detection, and
-    calibrated scoring are added in Phases 2, 3, and 5. In Phase 1, requests
-    with no active verification pipeline return an honest UNVERIFIABLE state
-    (verdict='partially_reliable', verifiability='unverifiable',
-    recommendation='HUMAN_REVIEW') and persist an audit report in SQLite.
-    """
-
-    def __init__(self, db_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        registry: ModelRegistry,
+        ingestion_service: IngestionService,
+        db_path: Path | None = None,
+    ) -> None:
+        self.registry = registry
+        self.ingestion_service = ingestion_service
+        self.retriever = HybridRetriever(registry)
+        self.nli = NLIChecker(registry)
         self.db_path = db_path
 
     def verify(self, request: VerifyRequest) -> VerifyResponse:
         start = time.perf_counter()
         report_id = str(uuid.uuid4())
-        latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
 
+        atomic_claims = split_into_claims(request.response_text)
+        corpus_chunks = self._get_candidate_chunks(request)
+
+        checkable_indices = [
+            i for i, c in enumerate(atomic_claims) if c.claim_type in ("factual", "inference")
+        ]
+
+        # Retrieve top-3 evidence chunks per checkable claim
+        claim_evidence: dict[int, list[dict[str, Any]]] = {}
+        nli_pairs: list[tuple[str, str]] = []
+        pair_map: list[tuple[int, int]] = []  # (claim_idx, ev_idx)
+
+        for c_idx in checkable_indices:
+            claim = atomic_claims[c_idx]
+            ev_list = self.retriever.search_chunks(
+                claim.text,
+                corpus_chunks,
+                top_k=thresholds.retrieval.top_k_rerank,
+            )
+            claim_evidence[c_idx] = ev_list
+            for e_idx, ev in enumerate(ev_list):
+                nli_pairs.append((ev["text"], claim.text))
+                pair_map.append((c_idx, e_idx))
+
+        # Batched NLI inference across all (evidence, claim) pairs
+        nli_results = self.nli.predict_batch(nli_pairs)
+        nli_by_claim: dict[int, list[NLIScores]] = {c_idx: [] for c_idx in checkable_indices}
+        for (c_idx, _), score in zip(pair_map, nli_results):
+            nli_by_claim[c_idx].append(score)
+
+        claim_results: list[ClaimResult] = []
+        flagged_spans: list[FlaggedSpan] = []
+        max_contradiction_prob = 0.0
+        rule_failures = 0
+        top_retrieval_scores: list[float] = []
+        trust_scores: list[float] = []
+
+        for idx, claim in enumerate(atomic_claims):
+            if claim.claim_type not in ("factual", "inference"):
+                claim_results.append(
+                    ClaimResult(
+                        claim_id=claim.claim_id,
+                        text=claim.text,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        claim_type=claim.claim_type,
+                        status="UNVERIFIABLE",
+                        explanation=f"Skipped verification because claim is classified as {claim.claim_type}.",
+                    )
+                )
+                continue
+
+            ev_list = claim_evidence.get(idx, [])
+            if not ev_list:
+                claim_results.append(
+                    ClaimResult(
+                        claim_id=claim.claim_id,
+                        text=claim.text,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        claim_type=claim.claim_type,
+                        status="UNVERIFIABLE",
+                        explanation=build_explanation("no_evidence", claim.text),
+                    )
+                )
+                continue
+
+            best_ev = ev_list[0]
+            best_ret_score = float(best_ev.get("retrieval_score", 0.0))
+            top_retrieval_scores.append(best_ret_score)
+
+            tier = best_ev.get("trust_tier", "standard")
+            trust_scores.append(thresholds.scoring.trust_tiers.get(tier, 0.75))
+
+            overlap = _lexical_overlap(claim.text, best_ev["text"])
+            if best_ret_score < thresholds.retrieval.min_evidence_score and overlap < 0.25:
+                claim_results.append(
+                    ClaimResult(
+                        claim_id=claim.claim_id,
+                        text=claim.text,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        claim_type=claim.claim_type,
+                        status="UNVERIFIABLE",
+                        evidence=ev_list,
+                        source=best_ev.get("source_name"),
+                        explanation=build_explanation("no_evidence", claim.text),
+                    )
+                )
+                continue
+
+            # Run deterministic rules against combined top evidence & best evidence
+            combined_ev_text = " ".join(e["text"] for e in ev_list)
+            rule_res = check_rules(claim.text, best_ev["text"])
+            if rule_res.passed and len(ev_list) > 1:
+                rule_res = check_rules(claim.text, combined_ev_text)
+
+            nli_list = nli_by_claim.get(idx, [])
+            best_entail = max((s.entailment for s in nli_list), default=0.0)
+            best_contra = max((s.contradiction for s in nli_list), default=0.0)
+            max_contradiction_prob = max(max_contradiction_prob, best_contra)
+
+            nli_loaded = self.registry.nli_model is not None
+
+            if rule_res.contradicted or best_contra >= thresholds.nli.contradiction_threshold:
+                if not rule_res.passed:
+                    rule_failures += 1
+                    check_name = rule_res.check_name or "rule_contradiction"
+                    detail = rule_res.reason
+                else:
+                    check_name = "nli_contradiction"
+                    detail = f"NLI contradiction probability {best_contra:.2f}."
+                reason = build_explanation(check_name, claim.text, best_ev["text"], detail)
+                status = "CONTRADICTED"
+                flagged_spans.append(
+                    FlaggedSpan(
+                        text=claim.text,
+                        reason=reason,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        check=check_name,
+                    )
+                )
+                claim_results.append(
+                    ClaimResult(
+                        claim_id=claim.claim_id,
+                        text=claim.text,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        claim_type=claim.claim_type,
+                        status=status,
+                        evidence=ev_list,
+                        source=best_ev.get("source_name"),
+                        explanation=reason,
+                        suggested_correction=rule_res.suggested_correction,
+                    )
+                )
+            elif not rule_res.passed:
+                rule_failures += 1
+                check_name = rule_res.check_name or "rule_check"
+                reason = build_explanation(check_name, claim.text, best_ev["text"], rule_res.reason)
+                flagged_spans.append(
+                    FlaggedSpan(
+                        text=claim.text,
+                        reason=reason,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        check=check_name,
+                    )
+                )
+                claim_results.append(
+                    ClaimResult(
+                        claim_id=claim.claim_id,
+                        text=claim.text,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        claim_type=claim.claim_type,
+                        status="UNSUPPORTED",
+                        evidence=ev_list,
+                        source=best_ev.get("source_name"),
+                        explanation=reason,
+                        suggested_correction=rule_res.suggested_correction,
+                    )
+                )
+            elif (nli_loaded and best_entail >= thresholds.nli.entailment_threshold) or (
+                not nli_loaded and overlap >= 0.5
+            ):
+                claim_results.append(
+                    ClaimResult(
+                        claim_id=claim.claim_id,
+                        text=claim.text,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        claim_type=claim.claim_type,
+                        status="SUPPORTED",
+                        evidence=ev_list,
+                        source=best_ev.get("source_name"),
+                    )
+                )
+            else:
+                check_name = "insufficient_evidence"
+                reason = build_explanation(
+                    check_name,
+                    claim.text,
+                    best_ev["text"],
+                    "Evidence does not entail the claim.",
+                )
+                flagged_spans.append(
+                    FlaggedSpan(
+                        text=claim.text,
+                        reason=reason,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        check=check_name,
+                    )
+                )
+                claim_results.append(
+                    ClaimResult(
+                        claim_id=claim.claim_id,
+                        text=claim.text,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        claim_type=claim.claim_type,
+                        status="UNSUPPORTED",
+                        evidence=ev_list,
+                        source=best_ev.get("source_name"),
+                        explanation=reason,
+                    )
+                )
+
+        n_checked = len(checkable_indices)
+        rule_failure_rate = (rule_failures / n_checked) if n_checked > 0 else 0.0
+        retrieval_quality: Optional[float] = (
+            sum(top_retrieval_scores) / len(top_retrieval_scores)
+            if top_retrieval_scores
+            else None
+        )
+        source_credibility: Optional[float] = (
+            sum(trust_scores) / len(trust_scores) if trust_scores else None
+        )
+
+        scored = compute_scores(
+            claims=claim_results,
+            max_contradiction_prob=max_contradiction_prob,
+            rule_failure_rate=rule_failure_rate,
+            retrieval_quality=retrieval_quality,
+            source_credibility=source_credibility,
+        )
+
+        latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
         response = VerifyResponse(
-            reliability_score=0.5,
-            hallucination_probability=0.5,
-            verdict="partially_reliable",
-            flagged_spans=[],
-            confidence=None,
-            factual_consistency=None,
-            semantic_correctness=None,
-            source_credibility=None,
-            claims=[],
-            recommendation="HUMAN_REVIEW",
-            verifiability="unverifiable",
-            calibrated=False,
+            reliability_score=scored.reliability_score,
+            hallucination_probability=scored.hallucination_probability,
+            verdict=scored.verdict,
+            flagged_spans=flagged_spans,
+            confidence=scored.confidence,
+            factual_consistency=scored.factual_consistency,
+            semantic_correctness=scored.semantic_correctness,
+            source_credibility=scored.source_credibility,
+            claims=claim_results,
+            recommendation=scored.recommendation,
+            verifiability=scored.verifiability,
+            calibrated=scored.calibrated,
             latency_ms=latency_ms,
             report_id=report_id,
         )
@@ -53,9 +309,40 @@ class VerificationService:
             workspace_id=request.workspace_id,
             verdict=response.verdict,
             recommendation=response.recommendation,
+            flagged_count=len(flagged_spans),
             latency_ms=latency_ms,
         )
         return response
+
+    def _get_candidate_chunks(self, request: VerifyRequest) -> list[dict[str, Any]]:
+        if request.source_context:
+            chunks: list[dict[str, Any]] = []
+            for idx, ctx in enumerate(request.source_context, start=1):
+                if not ctx or not ctx.strip():
+                    continue
+                for c in chunk_text_by_tokens(
+                    text=ctx.strip(),
+                    source=f"source_context_{idx}",
+                    file_type="CONTEXT",
+                    target_tokens=thresholds.retrieval.chunk_target_tokens,
+                    overlap_tokens=thresholds.retrieval.chunk_overlap_tokens,
+                    page=idx,
+                ):
+                    chunks.append(
+                        {
+                            "source_name": c.source,
+                            "file_type": c.file_type,
+                            "chunk_index": c.chunk_index,
+                            "page": c.page,
+                            "row_num": c.row,
+                            "char_start": c.char_start,
+                            "char_end": c.char_end,
+                            "text": c.text,
+                            "trust_tier": "standard",
+                        }
+                    )
+            return chunks
+        return self.ingestion_service.get_workspace_chunks(request.workspace_id)
 
     def _persist_report(self, workspace_id: str, response: VerifyResponse) -> None:
         now = datetime.now(timezone.utc).isoformat()
