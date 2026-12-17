@@ -28,8 +28,8 @@ docker compose up --build
 ```
 
 Once started:
-- **Web Dashboard:** http://localhost:5173
-- **Backend API & Swagger Docs:** http://localhost:8000/docs
+- **Web Dashboard (Docker Nginx):** http://localhost:5173
+- **Unified App & Backend API:** http://localhost:8000 (Swagger docs: http://localhost:8000/docs)
 - **Health Check:** http://localhost:8000/api/v1/health
 
 To stop:

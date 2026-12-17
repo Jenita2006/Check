@@ -1,0 +1,35 @@
+{
+  "dataset": "ParticleMedia/RAGTruth (doc-split train->dev, test->held-out)",
+  "dev_n": 120,
+  "test_n": 120,
+  "dev_pos_rate": 0.35,
+  "test_pos_rate": 0.2667,
+  "heldout_uncalibrated": {
+    "n": 120,
+    "tp": 32,
+    "fp": 87,
+    "fn": 0,
+    "tn": 1,
+    "precision": 0.2689,
+    "recall": 1.0,
+    "f1": 0.4238,
+    "false_positive_rate": 0.9886,
+    "p50_latency_ms": 2134.52,
+    "p95_latency_ms": 5115.91,
+    "brier_score": 0.6766
+  },
+  "heldout_calibrated": {
+    "n": 120,
+    "tp": 32,
+    "fp": 87,
+    "fn": 0,
+    "tn": 1,
+    "precision": 0.2689,
+    "recall": 1.0,
+    "f1": 0.4238,
+    "false_positive_rate": 0.9886,
+    "p50_latency_ms": 2344.18,
+    "p95_latency_ms": 5496.43,
+    "brier_score": 0.3405
+  }
+}

@@ -362,11 +362,13 @@ class VerificationService:
         if enable_spans and all_top_evidence_texts:
             combined_ctx = "\n".join(dict.fromkeys(all_top_evidence_texts))
             detected_spans = self.span_detector.detect(combined_ctx, request.response_text)
-            if detected_spans:
-                flagged_chars = sum(s.end_char - s.start_char for s in detected_spans)
+            ctx_lower = combined_ctx.lower()
+            filtered_spans = [ds for ds in detected_spans if ds.text.lower() not in ctx_lower]
+            if filtered_spans:
+                flagged_chars = sum(s.end_char - s.start_char for s in filtered_spans)
                 span_coverage = min(1.0, flagged_chars / max(1, len(request.response_text)))
                 existing_texts = {fs.text for fs in flagged_spans}
-                for ds in detected_spans:
+                for ds in filtered_spans:
                     if ds.text not in existing_texts:
                         flagged_spans.append(
                             FlaggedSpan(

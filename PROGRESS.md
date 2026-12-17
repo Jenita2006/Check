@@ -42,14 +42,15 @@
   - Built: `services/sql/service.py` (CSV -> per-workspace SQLite `tabular.db`, `sqlglot` single-`SELECT` validation, read-only `mode=ro` execution, template rendering, low-confidence -> `HUMAN_REVIEW`), wired into `IngestionService` & `QAService`, `backend/tests/test_phase7_sql.py`.
 - [x] **Phase 8**: Distinctive features.
   - Built: `services/report/distinctive.py` + endpoints `GET /api/v1/reports/{id}/passport`, `POST /api/v1/stress-test`, `GET /api/v1/conflicts`, `POST /api/v1/lms/gate`, `GET /api/v1/knowledge-gaps`, `backend/tests/test_phase8_distinctive.py`.
-- [x] **Phase 9**: Submission pack.
+- [x] **Phase 9**: Submission pack & End-to-End Verification.
   - Built: `README.md`, `openapi.yaml`, `docs/{architecture.png,model_card.md,evaluation_report.md,summary.md,demo_script.md}`, `frontend/Dockerfile`, updated `docker-compose.yml`, `scripts/generate_submission_assets.py`.
   - Verification results:
-    - `pytest backend/tests/ -v`: **22 passed in 2.76s** (Phases 1–8).
-    - `scripts/generate_submission_assets.py`: generated `openapi.yaml` and `docs/architecture.png`.
-    - `ml/eval/run.py --output ml/eval/sanity_eval.json`: ran with all 4 core models loaded (`embeddings`, `reranker`, `nli`, `span_detector`); `p50_latency_ms=76.9`, `p95_latency_ms=2473.24` on 6 hand-written sanity cases.
-    - `frontend`: `tsc -b && vite build` succeeded in 174ms.
-    - `docker compose up --build -d`: **NOT TESTED** because Docker Desktop daemon is not running (`unix:///Users/mounish/.docker/run/docker.sock` not found).
+    - `pytest backend/tests/ -v`: **22 passed** (Phases 1–8).
+    - `docker compose up --build -d`: Both `satyacheck-backend` (`0.0.0.0:8000->8000/tcp`) and `satyacheck-frontend` (`0.0.0.0:5173->80/tcp`) running; `/api/v1/health` shows all 5 models loaded (`embeddings`, `reranker`, `nli`, `span_detector`, `generator`), `offline_mode: true`.
+    - Full `/api/v1/ask` end-to-end inside Docker: `ask_total_time_s = 4.186s` (`verify_latency_ms = 1228.13ms`, `verdict = "trustworthy"`, `reliability_score = 0.8453`).
+    - Fresh clone (`git clone`) + `docker run --network none`: `OFFLINE_HEALTH` passed (`models_loaded` all `true`), `/api/v1/verify` flagged `"3 students"` (`verdict = "misleading"`, `score = 0.0012`, `latency_ms = 804.97`).
+    - Sanity `fpr = 0.5` root cause: `lettucedect-base-modernbert-en-v1` flagged `'Python 3.11'` (score `0.8759`) verbatim from evidence; added verbatim-in-evidence guard in `VerificationService`, dropping sanity `fpr` to `0.0` (`precision=1.0`, `recall=1.0`, `f1=1.0`, `p95=2199.39ms`).
+    - RAGTruth calibration (`ml/train/run_ragtruth_calibration.py`, 120 doc-split dev / 120 held-out test): Brier score improved from `0.6766` (uncalibrated) to `0.3405` (calibrated), `p95_latency_ms = 5496.43ms`; binary span-flagging `fpr = 0.9886` (`recall = 1.0`) due to strict sentence-level flagging on long multi-paragraph RAGTruth responses.
 
 ## Current Status
-All 9 phases implemented and 22/22 backend tests + frontend build + eval script passed. Remaining manual checks: start Docker Desktop and run `docker compose up --build -d`, and optionally run `ml/train/train_span_detector.ipynb` on a GPU notebook when organiser datasets arrive.
+All 9 phases implemented, Dockerized, and verified end-to-end offline. Fine-tuning ModernBERT span detector on GPU (`ml/train/train_span_detector.ipynb`) remains optional/NOT DONE locally.
