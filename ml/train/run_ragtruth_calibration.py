@@ -30,8 +30,9 @@ from ml.train.calibrate_scorer import train_and_save_calibrator
 
 def load_ragtruth_splits(
     ragtruth_dir: Path,
-    max_dev: int = 200,
-    max_test: int = 200,
+    max_dev: int = 250,
+    max_test: int = 150,
+    test_offset: int = 120,
 ) -> tuple[list[EvalExample], list[EvalExample]]:
     source_path = ragtruth_dir / "source_info.jsonl"
     resp_path = ragtruth_dir / "response.jsonl"
@@ -54,6 +55,7 @@ def load_ragtruth_splits(
 
     dev_examples: list[EvalExample] = []
     test_examples: list[EvalExample] = []
+    seen_test = 0
     with resp_path.open("r", encoding="utf-8") as fh:
         for line in fh:
             row = json.loads(line)
@@ -71,8 +73,12 @@ def load_ragtruth_splits(
             )
             if row.get("split") == "train" and len(dev_examples) < max_dev:
                 dev_examples.append(ex)
-            elif row.get("split") == "test" and len(test_examples) < max_test:
-                test_examples.append(ex)
+            elif row.get("split") == "test":
+                if seen_test < test_offset:
+                    seen_test += 1
+                    continue
+                if len(test_examples) < max_test:
+                    test_examples.append(ex)
             if len(dev_examples) >= max_dev and len(test_examples) >= max_test:
                 break
 
@@ -120,7 +126,7 @@ def eval_split(service: VerificationService, examples: list[EvalExample]) -> dic
             VerifyRequest(response_text=ex.response_text, source_context=ex.source_context),
             persist=False,
         )
-        preds.append(len(resp.flagged_spans) > 0 or resp.verdict != "trustworthy")
+        preds.append(resp.verdict != "trustworthy" or resp.hallucination_probability >= 0.5)
         probs.append(resp.hallucination_probability)
         latencies.append(resp.latency_ms)
 
@@ -132,7 +138,7 @@ def eval_split(service: VerificationService, examples: list[EvalExample]) -> dic
 
 def main() -> None:
     ragtruth_dir = ROOT / "ml" / "data" / "ragtruth"
-    dev_ex, test_ex = load_ragtruth_splits(ragtruth_dir, max_dev=120, max_test=120)
+    dev_ex, test_ex = load_ragtruth_splits(ragtruth_dir, max_dev=250, max_test=150, test_offset=120)
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -143,11 +149,7 @@ def main() -> None:
         ingestion = IngestionService(data_dir=tmp_path / "data", db_path=db_path)
         service = VerificationService(registry=registry, ingestion_service=ingestion, db_path=db_path)
 
-        # 1. Held-out baseline (uncalibrated)
-        registry.calibrator = None
-        uncal_metrics = eval_split(service, test_ex)
-
-        # 2. Extract features on dev split & fit calibrated LogisticRegression
+        # 1. Extract features on 250 dev examples & fit calibrated LogisticRegression
         dev_X: list[list[float]] = []
         dev_y: list[int] = []
         for ex in dev_ex:
@@ -160,17 +162,23 @@ def main() -> None:
 
         cal_path = ROOT / "models" / "calibrator.joblib"
         train_and_save_calibrator(dev_X, dev_y, cal_path)
-        registry.calibrator = load_calibrator(ROOT / "models")
 
-        # 3. Held-out evaluation (calibrated)
+        # 2. Evaluate once on fresh held-out test split (uncalibrated vs calibrated vs flag-everything)
+        registry.calibrator = None
+        uncal_metrics = eval_split(service, test_ex)
+
+        registry.calibrator = load_calibrator(ROOT / "models")
         cal_metrics = eval_split(service, test_ex)
 
+        flag_all_metrics = compute_metrics(test_ex, [True] * len(test_ex), [0.0] * len(test_ex))
+
     report = {
-        "dataset": "ParticleMedia/RAGTruth (doc-split train->dev, test->held-out)",
+        "dataset": "ParticleMedia/RAGTruth (250 train->dev, 150 fresh held-out test after offset=120)",
         "dev_n": len(dev_ex),
         "test_n": len(test_ex),
         "dev_pos_rate": round(sum(1 for e in dev_ex if e.is_hallucinated) / len(dev_ex), 4),
         "test_pos_rate": round(sum(1 for e in test_ex if e.is_hallucinated) / len(test_ex), 4),
+        "flag_everything_baseline": flag_all_metrics,
         "heldout_uncalibrated": uncal_metrics,
         "heldout_calibrated": cal_metrics,
     }

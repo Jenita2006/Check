@@ -33,6 +33,23 @@ def test_defect1_3_students_regression(tmp_path: Path, monkeypatch) -> None:
         assert data["recommendation"] in {"HUMAN_REVIEW", "REJECT"}
 
 
+def test_numeric_entity_unit_binding_60_computers(tmp_path: Path, monkeypatch) -> None:
+    """Number must match the same entity/unit, not just appear anywhere in evidence."""
+    with _make_client(tmp_path, monkeypatch) as client:
+        resp = client.post(
+            "/api/v1/verify",
+            json={
+                "response_text": "The lab has 60 computers.",
+                "source_context": ["Semester 3 has 60 students. The lab has 20 computers."],
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["claims"][0]["status"] == "CONTRADICTED"
+        assert data["claims"][0]["suggested_correction"] == "20"
+        assert len(data["flagged_spans"]) >= 1
+
+
 def test_defect2_token_chunking_with_provenance() -> None:
     """Defect 2: Large text is split into ~200-token overlapping chunks with char offsets."""
     words = [f"word{i}" for i in range(450)]

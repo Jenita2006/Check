@@ -83,7 +83,7 @@ def evaluate_config(
             enable_self_contradiction=enable_self_contradiction,
             persist=False,
         )
-        is_flagged = len(resp.flagged_spans) > 0 or resp.verdict != "trustworthy"
+        is_flagged = resp.verdict != "trustworthy" or resp.hallucination_probability >= 0.5
         preds.append(is_flagged)
         latencies.append(resp.latency_ms)
     return compute_metrics(examples, preds, latencies)

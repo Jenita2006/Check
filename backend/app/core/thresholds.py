@@ -15,8 +15,8 @@ class RetrievalThresholds(BaseModel):
 
 
 class NLIThresholds(BaseModel):
-    entailment_threshold: float = 0.55
-    contradiction_threshold: float = 0.55
+    entailment_threshold: float = 0.40
+    contradiction_threshold: float = 0.75
 
 
 class ScoringThresholds(BaseModel):

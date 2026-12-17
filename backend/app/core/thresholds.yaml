@@ -10,8 +10,8 @@ retrieval:
   min_evidence_score: 0.15
 
 nli:
-  entailment_threshold: 0.55
-  contradiction_threshold: 0.55
+  entailment_threshold: 0.40
+  contradiction_threshold: 0.75
 
 scoring:
   # Cap reliability_score when any claim is contradicted

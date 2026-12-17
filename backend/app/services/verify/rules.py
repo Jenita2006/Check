@@ -128,19 +128,34 @@ def check_rules(claim_text: str, evidence_text: str) -> RuleCheckResult:
             suggested_correction=ev_sorted[0] if len(ev_sorted) == 1 else None,
         )
 
-    # 3. Negation polarity check when content words strongly overlap
+    # 3. Negation polarity check against the closest matching sentence in evidence
     claim_neg = bool(_NEGATION_RE.search(claim_text))
-    ev_neg = bool(_NEGATION_RE.search(evidence_text))
-    if claim_neg != ev_neg:
-        c_words = {w.lower() for w in _WORD_RE.findall(claim_text)} - _STOPWORDS
-        e_words = {w.lower() for w in _WORD_RE.findall(evidence_text)} - _STOPWORDS
-        if c_words and len(c_words & e_words) / len(c_words) >= 0.4:
-            return RuleCheckResult(
-                passed=False,
-                contradicted=True,
-                check_name="rule_negation_mismatch",
-                reason="Claim negation polarity conflicts with the evidence.",
-                suggested_correction=None,
-            )
+    neg_words = {"not", "never", "no", "none", "neither", "nor", "cannot", "without"}
+    c_words = {w.lower() for w in re.findall(r"[a-zA-Z0-9]+", claim_text)} - _STOPWORDS - neg_words
+    if c_words:
+        best_sent = ""
+        best_overlap = 0.0
+        best_shared = 0
+        for sent in re.split(r"[.!?\n]+", evidence_text):
+            sent = sent.strip()
+            if not sent:
+                continue
+            s_words = {w.lower() for w in re.findall(r"[a-zA-Z0-9]+", sent)} - _STOPWORDS - neg_words
+            shared = len(c_words & s_words)
+            ov = shared / len(c_words)
+            if ov > best_overlap:
+                best_overlap = ov
+                best_sent = sent
+                best_shared = shared
+        if best_sent and best_overlap >= 0.50 and best_shared >= 2:
+            ev_neg = bool(_NEGATION_RE.search(best_sent))
+            if claim_neg != ev_neg:
+                return RuleCheckResult(
+                    passed=False,
+                    contradicted=True,
+                    check_name="rule_negation_mismatch",
+                    reason="Claim negation polarity conflicts with the matched evidence sentence.",
+                    suggested_correction=None,
+                )
 
     return RuleCheckResult(passed=True)

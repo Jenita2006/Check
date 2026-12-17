@@ -18,7 +18,7 @@ class DetectedSpan:
 class SpanDetector:
     """Token-level unsupported span detector using ModernBERT (LettuceDetect)."""
 
-    def __init__(self, registry: ModelRegistry, threshold: float = 0.5) -> None:
+    def __init__(self, registry: ModelRegistry, threshold: float = 0.80) -> None:
         self.registry = registry
         self.threshold = threshold
 

@@ -132,7 +132,12 @@ def compute_scores(
 
     # Verdict mapping
     t_cfg = thresholds.scoring
-    if n_con == 0 and n_unsup == 0 and n_unver == 0 and reliability >= t_cfg.trustworthy_min_reliability:
+    if (
+        n_con == 0
+        and share_unsup <= 0.15
+        and share_unver <= 0.25
+        and reliability >= t_cfg.trustworthy_min_reliability
+    ):
         verdict: Literal["trustworthy", "partially_reliable", "misleading", "fabricated"] = "trustworthy"
     elif citation_failure_rate > 0 and n_con > 0 and reliability < t_cfg.misleading_min_reliability:
         verdict = "fabricated"

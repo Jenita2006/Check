@@ -251,7 +251,12 @@ class VerificationService:
 
             nli_loaded = enable_nli and (self.registry.nli_model is not None)
 
-            if rule_res.contradicted or best_contra >= thresholds.nli.contradiction_threshold:
+            # If NLI strongly entails the claim, do not let heuristic negation rule override it
+            if nli_loaded and best_entail >= 0.65 and rule_res.check_name == "rule_negation_mismatch":
+                from app.services.verify.rules import RuleCheckResult
+                rule_res = RuleCheckResult(passed=True)
+
+            if rule_res.contradicted or (best_contra >= thresholds.nli.contradiction_threshold and best_contra > best_entail):
                 if not rule_res.passed:
                     rule_failures += 1
                     check_name = rule_res.check_name or "rule_contradiction"
@@ -363,7 +368,12 @@ class VerificationService:
             combined_ctx = "\n".join(dict.fromkeys(all_top_evidence_texts))
             detected_spans = self.span_detector.detect(combined_ctx, request.response_text)
             ctx_lower = combined_ctx.lower()
-            filtered_spans = [ds for ds in detected_spans if ds.text.lower() not in ctx_lower]
+            # Only suppress non-numeric verbatim substrings; numeric spans must be bound to entity/unit
+            filtered_spans = [
+                ds
+                for ds in detected_spans
+                if any(ch.isdigit() for ch in ds.text) or ds.text.lower() not in ctx_lower
+            ]
             if filtered_spans:
                 flagged_chars = sum(s.end_char - s.start_char for s in filtered_spans)
                 span_coverage = min(1.0, flagged_chars / max(1, len(request.response_text)))
