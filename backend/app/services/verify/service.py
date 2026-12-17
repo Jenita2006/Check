@@ -398,6 +398,7 @@ class VerificationService:
             citation_failure_rate=citation_failure_rate,
             retrieval_quality=retrieval_quality,
             source_credibility=source_credibility,
+            calibrated_model=self.registry.calibrator,
         )
 
         latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
@@ -486,3 +487,11 @@ class VerificationService:
                     now,
                 ),
             )
+            if response.recommendation != "ACCEPT":
+                conn.execute(
+                    """
+                    INSERT INTO reviews (id, report_id, status, created_at, updated_at)
+                    VALUES (?, ?, 'pending', ?, ?)
+                    """,
+                    (str(uuid.uuid4()), response.report_id, now, now),
+                )

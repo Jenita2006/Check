@@ -1,0 +1,995 @@
+openapi: 3.1.0
+info:
+  title: SatyaCheck
+  description: Offline AI Hallucination Detection & Local Q&A Platform
+  version: 0.1.0
+paths:
+  /api/v1/health:
+    get:
+      tags:
+      - system
+      summary: Health
+      operationId: health_api_v1_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /api/v1/verify:
+    post:
+      tags:
+      - verification
+      summary: Verify
+      operationId: verify_api_v1_verify_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/ask:
+    post:
+      tags:
+      - qa
+      summary: Ask
+      operationId: ask_api_v1_ask_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/ask/stream:
+    post:
+      tags:
+      - qa
+      summary: Ask Stream
+      operationId: ask_stream_api_v1_ask_stream_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sources:
+    post:
+      tags:
+      - sources
+      summary: Upload Source
+      operationId: upload_source_api_v1_sources_post
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_source_api_v1_sources_post'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceUploadResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - sources
+      summary: List Sources
+      operationId: list_sources_api_v1_sources_get
+      parameters:
+      - name: workspace_id
+        in: query
+        required: false
+        schema:
+          type: string
+          default: default
+          title: Workspace Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sources/{source_id}:
+    delete:
+      tags:
+      - sources
+      summary: Delete Source
+      operationId: delete_source_api_v1_sources__source_id__delete
+      parameters:
+      - name: source_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Source Id
+      - name: workspace_id
+        in: query
+        required: false
+        schema:
+          type: string
+          default: default
+          title: Workspace Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: boolean
+                title: Response Delete Source Api V1 Sources  Source Id  Delete
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/reports/{report_id}:
+    get:
+      tags:
+      - reports
+      summary: Get Report
+      operationId: get_report_api_v1_reports__report_id__get
+      parameters:
+      - name: report_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Report Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportRecord'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/reviews:
+    get:
+      tags:
+      - reviews
+      summary: List Reviews
+      operationId: list_reviews_api_v1_reviews_get
+      parameters:
+      - name: workspace_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Workspace Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/reviews/{review_id}:
+    post:
+      tags:
+      - reviews
+      summary: Submit Review
+      operationId: submit_review_api_v1_reviews__review_id__post
+      parameters:
+      - name: review_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Review Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewDecisionRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewItem'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/reports/{report_id}/passport:
+    get:
+      tags:
+      - distinctive
+      summary: Get Evidence Passport
+      operationId: get_evidence_passport_api_v1_reports__report_id__passport_get
+      parameters:
+      - name: report_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Report Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Evidence Passport Api V1 Reports  Report Id  Passport
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/stress-test:
+    post:
+      tags:
+      - distinctive
+      summary: Stress Test
+      operationId: stress_test_api_v1_stress_test_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Stress Test Api V1 Stress Test Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/conflicts:
+    get:
+      tags:
+      - distinctive
+      summary: Source Conflicts
+      operationId: source_conflicts_api_v1_conflicts_get
+      parameters:
+      - name: workspace_id
+        in: query
+        required: false
+        schema:
+          type: string
+          default: default
+          title: Workspace Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Source Conflicts Api V1 Conflicts Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/lms/gate:
+    post:
+      tags:
+      - distinctive
+      summary: Lms Gate
+      operationId: lms_gate_api_v1_lms_gate_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Lms Gate Api V1 Lms Gate Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/knowledge-gaps:
+    get:
+      tags:
+      - distinctive
+      summary: Knowledge Gaps
+      operationId: knowledge_gaps_api_v1_knowledge_gaps_get
+      parameters:
+      - name: workspace_id
+        in: query
+        required: false
+        schema:
+          type: string
+          default: default
+          title: Workspace Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Knowledge Gaps Api V1 Knowledge Gaps Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    AskRequest:
+      properties:
+        question:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Question
+        workspace_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: ^[a-zA-Z0-9_-]+$
+          title: Workspace Id
+          default: default
+        stream:
+          type: boolean
+          title: Stream
+          default: false
+      type: object
+      required:
+      - question
+      title: AskRequest
+    AskResponse:
+      properties:
+        question:
+          type: string
+          title: Question
+        answer:
+          type: string
+          title: Answer
+        abstained:
+          type: boolean
+          title: Abstained
+          default: false
+        mode:
+          type: string
+          enum:
+          - documents
+          - sql
+          - abstained
+          title: Mode
+          default: documents
+        evidence:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Evidence
+        sql_query:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Sql Query
+        sql_rows:
+          anyOf:
+          - items:
+              additionalProperties: true
+              type: object
+            type: array
+          - type: 'null'
+          title: Sql Rows
+        verification:
+          $ref: '#/components/schemas/VerifyResponse'
+      type: object
+      required:
+      - question
+      - answer
+      - verification
+      title: AskResponse
+    Body_upload_source_api_v1_sources_post:
+      properties:
+        file:
+          type: string
+          format: binary
+          contentMediaType: application/octet-stream
+          title: File
+        workspace_id:
+          type: string
+          title: Workspace Id
+          default: default
+        trust_tier:
+          type: string
+          title: Trust Tier
+          default: standard
+      type: object
+      required:
+      - file
+      title: Body_upload_source_api_v1_sources_post
+    ClaimResult:
+      properties:
+        claim_id:
+          type: string
+          title: Claim Id
+        text:
+          type: string
+          title: Text
+        start_char:
+          type: integer
+          title: Start Char
+        end_char:
+          type: integer
+          title: End Char
+        claim_type:
+          type: string
+          enum:
+          - factual
+          - assumption
+          - opinion
+          - inference
+          title: Claim Type
+        status:
+          type: string
+          enum:
+          - SUPPORTED
+          - CONTRADICTED
+          - UNSUPPORTED
+          - UNVERIFIABLE
+          title: Status
+        evidence:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Evidence
+        source:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source
+        explanation:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Explanation
+        suggested_correction:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Suggested Correction
+      type: object
+      required:
+      - claim_id
+      - text
+      - start_char
+      - end_char
+      - claim_type
+      - status
+      title: ClaimResult
+    FlaggedSpan:
+      properties:
+        text:
+          type: string
+          title: Text
+        reason:
+          type: string
+          title: Reason
+        start_char:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Start Char
+        end_char:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: End Char
+        check:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Check
+      type: object
+      required:
+      - text
+      - reason
+      title: FlaggedSpan
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    HealthResponse:
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - degraded
+          title: Status
+        version:
+          type: string
+          title: Version
+        offline_mode:
+          type: boolean
+          title: Offline Mode
+        models_loaded:
+          additionalProperties:
+            type: boolean
+          type: object
+          title: Models Loaded
+        calibration_status:
+          type: string
+          enum:
+          - uncalibrated
+          - calibrated
+          title: Calibration Status
+      type: object
+      required:
+      - status
+      - version
+      - offline_mode
+      - models_loaded
+      - calibration_status
+      title: HealthResponse
+    ReportRecord:
+      properties:
+        id:
+          type: string
+          title: Id
+        workspace_id:
+          type: string
+          title: Workspace Id
+        endpoint:
+          type: string
+          title: Endpoint
+        reliability_score:
+          type: number
+          title: Reliability Score
+        hallucination_probability:
+          type: number
+          title: Hallucination Probability
+        verdict:
+          type: string
+          title: Verdict
+        recommendation:
+          type: string
+          title: Recommendation
+        verifiability:
+          type: string
+          title: Verifiability
+        payload:
+          additionalProperties: true
+          type: object
+          title: Payload
+        latency_ms:
+          type: number
+          title: Latency Ms
+        created_at:
+          type: string
+          title: Created At
+      type: object
+      required:
+      - id
+      - workspace_id
+      - endpoint
+      - reliability_score
+      - hallucination_probability
+      - verdict
+      - recommendation
+      - verifiability
+      - payload
+      - latency_ms
+      - created_at
+      title: ReportRecord
+    ReviewDecisionRequest:
+      properties:
+        decision:
+          type: string
+          enum:
+          - approved
+          - edited
+          - rejected
+          title: Decision
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Notes
+        edited_response:
+          anyOf:
+          - type: string
+            maxLength: 50000
+          - type: 'null'
+          title: Edited Response
+      type: object
+      required:
+      - decision
+      title: ReviewDecisionRequest
+    ReviewItem:
+      properties:
+        id:
+          type: string
+          title: Id
+        report_id:
+          type: string
+          title: Report Id
+        workspace_id:
+          type: string
+          title: Workspace Id
+        verdict:
+          type: string
+          title: Verdict
+        recommendation:
+          type: string
+          title: Recommendation
+        reliability_score:
+          type: number
+          title: Reliability Score
+        status:
+          type: string
+          enum:
+          - pending
+          - approved
+          - edited
+          - rejected
+          title: Status
+        reviewer_decision:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reviewer Decision
+        reviewer_notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reviewer Notes
+        edited_response:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Edited Response
+        created_at:
+          type: string
+          title: Created At
+        updated_at:
+          type: string
+          title: Updated At
+      type: object
+      required:
+      - id
+      - report_id
+      - workspace_id
+      - verdict
+      - recommendation
+      - reliability_score
+      - status
+      - created_at
+      - updated_at
+      title: ReviewItem
+    ReviewListResponse:
+      properties:
+        reviews:
+          items:
+            $ref: '#/components/schemas/ReviewItem'
+          type: array
+          title: Reviews
+      type: object
+      title: ReviewListResponse
+    SourceListResponse:
+      properties:
+        workspace_id:
+          type: string
+          title: Workspace Id
+        sources:
+          items:
+            $ref: '#/components/schemas/SourceRecord'
+          type: array
+          title: Sources
+      type: object
+      required:
+      - workspace_id
+      title: SourceListResponse
+    SourceRecord:
+      properties:
+        id:
+          type: string
+          title: Id
+        workspace_id:
+          type: string
+          title: Workspace Id
+        filename:
+          type: string
+          title: Filename
+        original_filename:
+          type: string
+          title: Original Filename
+        file_type:
+          type: string
+          title: File Type
+        content_hash:
+          type: string
+          title: Content Hash
+        trust_tier:
+          type: string
+          enum:
+          - verified
+          - standard
+          - unverified
+          title: Trust Tier
+          default: standard
+        chunk_count:
+          type: integer
+          title: Chunk Count
+          default: 0
+        created_at:
+          type: string
+          title: Created At
+      type: object
+      required:
+      - id
+      - workspace_id
+      - filename
+      - original_filename
+      - file_type
+      - content_hash
+      - created_at
+      title: SourceRecord
+    SourceUploadResponse:
+      properties:
+        source:
+          $ref: '#/components/schemas/SourceRecord'
+        deduplicated:
+          type: boolean
+          title: Deduplicated
+          default: false
+      type: object
+      required:
+      - source
+      title: SourceUploadResponse
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+    VerifyRequest:
+      properties:
+        response_text:
+          type: string
+          maxLength: 50000
+          minLength: 1
+          title: Response Text
+        source_context:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Source Context
+        workspace_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: ^[a-zA-Z0-9_-]+$
+          title: Workspace Id
+          default: default
+      type: object
+      required:
+      - response_text
+      title: VerifyRequest
+    VerifyResponse:
+      properties:
+        reliability_score:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Reliability Score
+        hallucination_probability:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Hallucination Probability
+        verdict:
+          type: string
+          enum:
+          - trustworthy
+          - partially_reliable
+          - misleading
+          - fabricated
+          title: Verdict
+        flagged_spans:
+          items:
+            $ref: '#/components/schemas/FlaggedSpan'
+          type: array
+          title: Flagged Spans
+        confidence:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Confidence
+        factual_consistency:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Factual Consistency
+        semantic_correctness:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Semantic Correctness
+        source_credibility:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Source Credibility
+        claims:
+          items:
+            $ref: '#/components/schemas/ClaimResult'
+          type: array
+          title: Claims
+        recommendation:
+          type: string
+          enum:
+          - ACCEPT
+          - HUMAN_REVIEW
+          - REJECT
+          title: Recommendation
+          default: HUMAN_REVIEW
+        verifiability:
+          type: string
+          enum:
+          - verifiable
+          - partially_verifiable
+          - unverifiable
+          title: Verifiability
+          default: unverifiable
+        calibrated:
+          type: boolean
+          title: Calibrated
+          default: false
+        latency_ms:
+          type: number
+          minimum: 0.0
+          title: Latency Ms
+          default: 0.0
+        report_id:
+          type: string
+          title: Report Id
+      type: object
+      required:
+      - reliability_score
+      - hallucination_probability
+      - verdict
+      - report_id
+      title: VerifyResponse

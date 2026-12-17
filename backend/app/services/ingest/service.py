@@ -74,6 +74,11 @@ class IngestionService:
             stored_path.unlink(missing_ok=True)
             raise
 
+        if ext == ".csv":
+            from app.services.sql.service import SQLQAService
+
+            SQLQAService(self.data_dir).load_csv_into_sqlite(stored_path, safe_name, workspace_id)
+
         now = datetime.now(timezone.utc).isoformat()
         file_type = ext.lstrip(".").upper()
 

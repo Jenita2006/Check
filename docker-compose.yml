@@ -11,6 +11,8 @@ services:
       - HF_HUB_OFFLINE=1
       - TRANSFORMERS_OFFLINE=1
       - HF_DATASETS_OFFLINE=1
+      - OMP_NUM_THREADS=1
+      - KMP_DUPLICATE_LIB_OK=TRUE
       - DATA_DIR=/app/data
       - MODELS_DIR=/app/models
       - DB_PATH=/app/data/satyacheck.db
@@ -22,3 +24,13 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: satyacheck-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend

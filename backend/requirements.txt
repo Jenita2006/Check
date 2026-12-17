@@ -18,4 +18,6 @@ transformers==5.27.1
 torch==2.15.0
 onnxruntime==1.32.0
 scikit-learn==1.9.1
+joblib==1.6.0
+sqlglot==26.0.0
 huggingface-hub==2.7.0

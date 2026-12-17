@@ -92,9 +92,15 @@ class HybridRetriever:
             if rerank_scores is not None:
                 item["retrieval_score"] = round(rerank_scores[pos], 4)
             else:
-                # Normalize BM25/RRF proxy to (0, 1]
+                # Normalize BM25/RRF proxy to (0, 1], with lexical overlap fallback for 1-doc corpora
                 bm25_val = float(bm25_scores[orig_idx])
-                item["retrieval_score"] = round(min(1.0, bm25_val / (bm25_val + 2.0)) if bm25_val > 0 else 0.05, 4)
+                if bm25_val > 0:
+                    item["retrieval_score"] = round(min(1.0, bm25_val / (bm25_val + 2.0)), 4)
+                else:
+                    q_set = set(_tokenize(query))
+                    d_set = set(_tokenize(chunk["text"]))
+                    overlap = (len(q_set & d_set) / len(q_set)) if q_set else 0.0
+                    item["retrieval_score"] = round(max(0.05, overlap), 4)
             results.append(item)
 
         results.sort(key=lambda x: x["retrieval_score"], reverse=True)

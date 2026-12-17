@@ -30,12 +30,26 @@
 - [x] **Phase 3**: Span detector, citation and self-contradiction checks, evaluation script.
   - Built: `services/verify/spans.py` (ModernBERT token-level span detector), `services/verify/self_contradiction.py` (intra-response rule + NLI contradiction check), `services/verify/citations.py` (offline URL/DOI/Author-Year check with positive-proof fabrication rule), `ml/data/loaders.py`, `ml/eval/run.py` (precision/recall/F1/FPR/p50/p95 + ablations).
   - Tests: `pytest backend/tests/ -v` — 12 passed in 1.18s; `ml/eval/run.py` ran on 6 hand-written sanity cases with `bge-small-en-v1.5` + `ms-marco-MiniLM-L6-v2` (p50=123.36ms, p95=507.47ms). (`nli-deberta-v3-base` and `lettucedect-base-modernbert-en-v1` still downloading in background).
-- [ ] **Phase 4**: Document Q&A.
-- [ ] **Phase 5**: Fine-tuning and calibration.
-- [ ] **Phase 6**: Dashboard and review queue.
-- [ ] **Phase 7**: SQL Q&A.
-- [ ] **Phase 8**: Distinctive features (Evidence Passport, Stress Test, Source Conflict Radar, LMS Gate, Knowledge Gap List).
-- [ ] **Phase 9**: Submission pack (README, `openapi.yaml`, architecture diagram, model card, evaluation report, one-page summary, demo script, Definition of Done audit).
+- [x] **Phase 4**: Document Q&A.
+  - Built: `schemas/ask.py`, `services/qa/generator.py` (`AnswerGenerator` interface, `LlamaCppGenerator` for Qwen3.5 4B GGUF Q4, `ExtractiveFallbackGenerator`), `services/qa/service.py` (hybrid search + rerank, abstention + `knowledge_gaps` logging, SSE streaming draft -> verification), `POST /api/v1/ask`, `POST /api/v1/ask/stream`.
+  - Tests: `pytest backend/tests/ -v` — 15 passed in 1.30s (ran by user).
+- [x] **Phase 5**: Fine-tuning and calibration.
+  - Built: `ml/train/synthetic_perturbations.py` (doc-level split), `ml/train/train_span_detector.ipynb` (GPU notebook template), `ml/train/calibrate_scorer.py`, `backend/app/services/scoring/calibrator.py`, `backend/tests/test_phase5_ml.py`.
+  - Status: Fine-tuning on GPU notebook is **NOT DONE** locally (base `KRLabsOrg/lettucedect-base-modernbert-en-v1` remains active).
+- [x] **Phase 6**: Dashboard and review queue.
+  - Built: `schemas/reviews.py`, `services/report/service.py`, `GET /api/v1/reports/{id}`, `GET /api/v1/reviews`, `POST /api/v1/reviews/{id}`, auto-enqueue on non-ACCEPT, `backend/tests/test_phase6_reviews.py`, and upgraded `frontend/src/App.tsx` with Ask, Verify + Evidence Split-View, Review Queue, and Sources tabs.
+- [x] **Phase 7**: SQL Q&A.
+  - Built: `services/sql/service.py` (CSV -> per-workspace SQLite `tabular.db`, `sqlglot` single-`SELECT` validation, read-only `mode=ro` execution, template rendering, low-confidence -> `HUMAN_REVIEW`), wired into `IngestionService` & `QAService`, `backend/tests/test_phase7_sql.py`.
+- [x] **Phase 8**: Distinctive features.
+  - Built: `services/report/distinctive.py` + endpoints `GET /api/v1/reports/{id}/passport`, `POST /api/v1/stress-test`, `GET /api/v1/conflicts`, `POST /api/v1/lms/gate`, `GET /api/v1/knowledge-gaps`, `backend/tests/test_phase8_distinctive.py`.
+- [x] **Phase 9**: Submission pack.
+  - Built: `README.md`, `openapi.yaml`, `docs/{architecture.png,model_card.md,evaluation_report.md,summary.md,demo_script.md}`, `frontend/Dockerfile`, updated `docker-compose.yml`, `scripts/generate_submission_assets.py`.
+  - Verification results:
+    - `pytest backend/tests/ -v`: **22 passed in 2.76s** (Phases 1–8).
+    - `scripts/generate_submission_assets.py`: generated `openapi.yaml` and `docs/architecture.png`.
+    - `ml/eval/run.py --output ml/eval/sanity_eval.json`: ran with all 4 core models loaded (`embeddings`, `reranker`, `nli`, `span_detector`); `p50_latency_ms=76.9`, `p95_latency_ms=2473.24` on 6 hand-written sanity cases.
+    - `frontend`: `tsc -b && vite build` succeeded in 174ms.
+    - `docker compose up --build -d`: **NOT TESTED** because Docker Desktop daemon is not running (`unix:///Users/mounish/.docker/run/docker.sock` not found).
 
 ## Current Status
-Starting Phase 1: creating backend FastAPI skeleton, Pydantic v2 schemas for `/api/v1/health` and `/api/v1/verify`, SQLite metadata store, structured logging, Docker/Compose setup, offline model download script, and contract tests.
+All 9 phases implemented and 22/22 backend tests + frontend build + eval script passed. Remaining manual checks: start Docker Desktop and run `docker compose up --build -d`, and optionally run `ml/train/train_span_detector.ipynb` on a GPU notebook when organiser datasets arrive.

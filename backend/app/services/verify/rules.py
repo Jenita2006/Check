@@ -33,8 +33,10 @@ def _normalize_num(num_str: str) -> str:
 
 def _extract_number_bindings(text: str) -> list[tuple[str, set[str]]]:
     """Bind each number in text to nearby content nouns/units within the same sentence/clause."""
+    # Ignore inline bracketed citation markers like [1], [2]
+    cleaned = re.sub(r"\[\d+\]", "", text)
     bindings: list[tuple[str, set[str]]] = []
-    clauses = re.split(r"[.!?\n;]+", text)
+    clauses = re.split(r"[.!?\n;]+", cleaned)
 
     for clause in clauses:
         tokens = list(re.finditer(r"\b[a-zA-Z0-9.,]+\b", clause))

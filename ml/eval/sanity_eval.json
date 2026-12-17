@@ -1,0 +1,90 @@
+{
+  "dataset": "handwritten_sanity_cases (NOT an official benchmark)",
+  "models_loaded": {
+    "embeddings": true,
+    "reranker": true,
+    "nli": true,
+    "span_detector": true,
+    "generator": false
+  },
+  "runs": {
+    "full_pipeline": {
+      "n": 6,
+      "tp": 4,
+      "fp": 1,
+      "fn": 0,
+      "tn": 1,
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1": 0.8889,
+      "false_positive_rate": 0.5,
+      "p50_latency_ms": 76.9,
+      "p95_latency_ms": 2473.24
+    },
+    "ablation_no_nli": {
+      "n": 6,
+      "tp": 4,
+      "fp": 1,
+      "fn": 0,
+      "tn": 1,
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1": 0.8889,
+      "false_positive_rate": 0.5,
+      "p50_latency_ms": 21.33,
+      "p95_latency_ms": 25.38
+    },
+    "ablation_no_rules": {
+      "n": 6,
+      "tp": 4,
+      "fp": 1,
+      "fn": 0,
+      "tn": 1,
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1": 0.8889,
+      "false_positive_rate": 0.5,
+      "p50_latency_ms": 48.5,
+      "p95_latency_ms": 60.36
+    },
+    "ablation_no_spans": {
+      "n": 6,
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "tn": 2,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "false_positive_rate": 0.0,
+      "p50_latency_ms": 33.42,
+      "p95_latency_ms": 46.23
+    },
+    "ablation_no_citations": {
+      "n": 6,
+      "tp": 4,
+      "fp": 1,
+      "fn": 0,
+      "tn": 1,
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1": 0.8889,
+      "false_positive_rate": 0.5,
+      "p50_latency_ms": 53.89,
+      "p95_latency_ms": 60.06
+    },
+    "ablation_no_self_contradiction": {
+      "n": 6,
+      "tp": 4,
+      "fp": 1,
+      "fn": 0,
+      "tn": 1,
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1": 0.8889,
+      "false_positive_rate": 0.5,
+      "p50_latency_ms": 48.28,
+      "p95_latency_ms": 61.0
+    }
+  }
+}

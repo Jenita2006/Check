@@ -6,7 +6,7 @@ from typing import Literal
 
 ClaimType = Literal["factual", "assumption", "opinion", "inference"]
 
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?!\[\d+\])|\n+")
 
 _OPINION_PATTERNS = re.compile(
     r"\b(i think|in my opinion|we believe|i believe|arguably|best|worst|should|ought to|prefer|wonderful|terrible)\b",

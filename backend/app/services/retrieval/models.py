@@ -47,6 +47,7 @@ class ModelRegistry:
         self.span_detector: Any = None
         self.span_id2label: dict[int, str] = {}
         self.generator: Any = None
+        self.calibrator: Any = None
         self.embedding_cache = EmbeddingCache()
 
     def _resolve_local_dir(self, repo_id: str) -> Optional[Path]:
@@ -120,6 +121,12 @@ class ModelRegistry:
                 logger.info("model_loaded", model="span_detector", path=str(span_dir))
             except Exception as exc:
                 logger.warning("model_load_failed", model="span_detector", error=str(exc))
+
+        from app.services.scoring.calibrator import load_calibrator
+
+        self.calibrator = load_calibrator(self.models_dir)
+        if self.calibrator is not None:
+            logger.info("calibrator_loaded")
 
         return self.status()
 

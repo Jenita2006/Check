@@ -8,11 +8,22 @@ interface FlaggedSpan {
   check?: string;
 }
 
+interface EvidenceChunk {
+  source_name?: string;
+  file_type?: string;
+  page?: number | null;
+  row_num?: number | null;
+  text: string;
+  retrieval_score?: number;
+}
+
 interface ClaimResult {
   claim_id: string;
   text: string;
   claim_type: string;
   status: string;
+  evidence?: EvidenceChunk[];
+  source?: string;
   explanation?: string;
   suggested_correction?: string;
 }
@@ -30,6 +41,17 @@ interface VerifyResponse {
   claims: ClaimResult[];
 }
 
+interface AskResponse {
+  question: string;
+  answer: string;
+  abstained: boolean;
+  mode: string;
+  evidence: EvidenceChunk[];
+  sql_query?: string | null;
+  sql_rows?: Record<string, unknown>[] | null;
+  verification: VerifyResponse;
+}
+
 interface SourceRecord {
   id: string;
   original_filename: string;
@@ -40,11 +62,88 @@ interface SourceRecord {
   created_at: string;
 }
 
+interface ReviewItem {
+  id: string;
+  report_id: string;
+  workspace_id: string;
+  verdict: string;
+  recommendation: string;
+  reliability_score: number;
+  status: string;
+  reviewer_notes?: string | null;
+  edited_response?: string | null;
+  created_at: string;
+}
+
 const API_BASE = "/api/v1";
 
+function EvidenceSplitView({ result }: { result: VerifyResponse }) {
+  const [selectedClaimId, setSelectedClaimId] = useState<string | null>(
+    result.claims[0]?.claim_id ?? null
+  );
+
+  useEffect(() => {
+    setSelectedClaimId(result.claims[0]?.claim_id ?? null);
+  }, [result.report_id]);
+
+  const activeClaim = result.claims.find((c) => c.claim_id === selectedClaimId) ?? result.claims[0];
+
+  return (
+    <div className="split-grid" style={{ marginTop: 16 }}>
+      <div>
+        <h4>Claims (click to inspect evidence)</h4>
+        {result.claims.map((c) => (
+          <button
+            type="button"
+            key={c.claim_id}
+            onClick={() => setSelectedClaimId(c.claim_id)}
+            className={`claim-chip claim-${c.status} ${
+              activeClaim?.claim_id === c.claim_id ? "selected" : ""
+            }`}
+          >
+            <div style={{ fontWeight: 700, fontSize: "0.8rem" }}>
+              {c.status} · {c.claim_type}
+            </div>
+            <div>{c.text}</div>
+            {c.explanation && <div className="subtitle">{c.explanation}</div>}
+            {c.suggested_correction && (
+              <div style={{ color: "#15803d", fontSize: "0.85rem", fontWeight: 600 }}>
+                Suggested correction: {c.suggested_correction}
+              </div>
+            )}
+          </button>
+        ))}
+      </div>
+      <div>
+        <h4>Matched Source Evidence</h4>
+        {!activeClaim || !activeClaim.evidence || activeClaim.evidence.length === 0 ? (
+          <p className="subtitle">No matching evidence retrieved for this claim.</p>
+        ) : (
+          activeClaim.evidence.map((ev, idx) => (
+            <div key={idx} className={`evidence-card ${idx === 0 ? "highlight" : ""}`}>
+              <div style={{ fontWeight: 700, fontSize: "0.82rem", marginBottom: 4 }}>
+                {ev.source_name || "source"}{" "}
+                {ev.page ? `· Page ${ev.page}` : ev.row_num ? `· Row ${ev.row_num}` : ""}
+                {ev.retrieval_score !== undefined ? ` · score ${ev.retrieval_score}` : ""}
+              </div>
+              <div>{ev.text}</div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
-  const [tab, setTab] = useState<"verify" | "sources">("verify");
+  const [tab, setTab] = useState<"ask" | "verify" | "reviews" | "sources">("ask");
   const [workspaceId, setWorkspaceId] = useState("default");
+
+  // Ask state
+  const [question, setQuestion] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [askResult, setAskResult] = useState<AskResponse | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
 
   // Verify state
   const [responseText, setResponseText] = useState("There are 3 students.");
@@ -53,6 +152,11 @@ export default function App() {
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
+  // Reviews state
+  const [reviews, setReviews] = useState<ReviewItem[]>([]);
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
+  const [reviewEdits, setReviewEdits] = useState<Record<string, string>>({});
+
   // Sources state
   const [sources, setSources] = useState<SourceRecord[]>([]);
   const [trustTier, setTrustTier] = useState("standard");
@@ -60,21 +164,44 @@ export default function App() {
   const [sourceError, setSourceError] = useState<string | null>(null);
 
   async function loadSources() {
-    try {
-      const res = await fetch(`${API_BASE}/sources?workspace_id=${encodeURIComponent(workspaceId)}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const res = await fetch(`${API_BASE}/sources?workspace_id=${encodeURIComponent(workspaceId)}`);
+    if (res.ok) {
       const data = await res.json();
       setSources(data.sources || []);
-    } catch (err) {
-      setSourceError(err instanceof Error ? err.message : "Failed to load sources");
+    }
+  }
+
+  async function loadReviews() {
+    const res = await fetch(`${API_BASE}/reviews?workspace_id=${encodeURIComponent(workspaceId)}`);
+    if (res.ok) {
+      const data = await res.json();
+      setReviews(data.reviews || []);
     }
   }
 
   useEffect(() => {
-    if (tab === "sources") {
-      void loadSources();
-    }
+    if (tab === "sources") void loadSources();
+    if (tab === "reviews") void loadReviews();
   }, [tab, workspaceId]);
+
+  async function handleAsk(e: FormEvent) {
+    e.preventDefault();
+    setAsking(true);
+    setAskError(null);
+    try {
+      const res = await fetch(`${API_BASE}/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, workspace_id: workspaceId }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setAskResult(await res.json());
+    } catch (err) {
+      setAskError(err instanceof Error ? err.message : "Ask failed");
+    } finally {
+      setAsking(false);
+    }
+  }
 
   async function handleVerify(e: FormEvent) {
     e.preventDefault();
@@ -95,13 +222,25 @@ export default function App() {
         }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: VerifyResponse = await res.json();
-      setVerifyResult(data);
+      setVerifyResult(await res.json());
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : "Verification failed");
     } finally {
       setVerifying(false);
     }
+  }
+
+  async function handleReviewDecision(id: string, decision: "approved" | "edited" | "rejected") {
+    await fetch(`${API_BASE}/reviews/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        decision,
+        notes: reviewNotes[id] || undefined,
+        edited_response: decision === "edited" ? reviewEdits[id] || undefined : undefined,
+      }),
+    });
+    await loadReviews();
   }
 
   async function handleUpload(e: FormEvent<HTMLFormElement>) {
@@ -159,19 +298,67 @@ export default function App() {
       </div>
 
       <div className="tabs">
-        <button
-          className={`tab-btn ${tab === "verify" ? "active" : ""}`}
-          onClick={() => setTab("verify")}
-        >
-          Verify Response
+        <button className={`tab-btn ${tab === "ask" ? "active" : ""}`} onClick={() => setTab("ask")}>
+          Ask Local Data
         </button>
-        <button
-          className={`tab-btn ${tab === "sources" ? "active" : ""}`}
-          onClick={() => setTab("sources")}
-        >
+        <button className={`tab-btn ${tab === "verify" ? "active" : ""}`} onClick={() => setTab("verify")}>
+          Verify &amp; Evidence
+        </button>
+        <button className={`tab-btn ${tab === "reviews" ? "active" : ""}`} onClick={() => setTab("reviews")}>
+          Review Queue
+        </button>
+        <button className={`tab-btn ${tab === "sources" ? "active" : ""}`} onClick={() => setTab("sources")}>
           Sources
         </button>
       </div>
+
+      {tab === "ask" && (
+        <>
+          <form className="card" onSubmit={handleAsk}>
+            <label htmlFor="ask-q">Ask a question from your uploaded documents or CSV/SQLite tables</label>
+            <input
+              id="ask-q"
+              type="text"
+              placeholder="e.g., How many students are in Semester 3?"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              required
+            />
+            <button className="btn" type="submit" disabled={asking}>
+              {asking ? "Thinking & Verifying..." : "Ask & Verify"}
+            </button>
+            {askError && <p style={{ color: "#dc2626" }}>{askError}</p>}
+          </form>
+
+          {askResult && (
+            <div className="card">
+              <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}>
+                <span
+                  className={`badge ${
+                    askResult.verification.recommendation === "ACCEPT"
+                      ? "badge-ok"
+                      : askResult.verification.recommendation === "REJECT"
+                      ? "badge-err"
+                      : "badge-warn"
+                  }`}
+                >
+                  {askResult.verification.recommendation}
+                </span>
+                <span className="badge badge-ok">mode: {askResult.mode}</span>
+                {!askResult.verification.calibrated && <span className="badge badge-warn">Uncalibrated</span>}
+              </div>
+              <h3>Answer</h3>
+              <p>{askResult.answer}</p>
+              {askResult.sql_query && (
+                <pre style={{ background: "#0f172a", color: "#f8fafc", padding: 12, borderRadius: 8 }}>
+                  {askResult.sql_query}
+                </pre>
+              )}
+              <EvidenceSplitView result={askResult.verification} />
+            </div>
+          )}
+        </>
+      )}
 
       {tab === "verify" && (
         <>
@@ -240,30 +427,53 @@ export default function App() {
                 </div>
               </div>
 
-              <h3>Flagged Spans ({verifyResult.flagged_spans.length})</h3>
-              {verifyResult.flagged_spans.length === 0 ? (
-                <p className="subtitle">No spans flagged.</p>
-              ) : (
-                verifyResult.flagged_spans.map((f, i) => (
-                  <div className="flag-item" key={i}>
-                    <strong>{f.text}</strong>
-                    <div>{f.reason}</div>
-                  </div>
-                ))
-              )}
-
-              <h3>Claims ({verifyResult.claims.length})</h3>
-              {verifyResult.claims.map((c) => (
-                <div key={c.claim_id} style={{ marginBottom: 8 }}>
-                  <strong>[{c.status}]</strong> ({c.claim_type}) {c.text}
-                  {c.suggested_correction && (
-                    <div className="subtitle">Suggested correction: {c.suggested_correction}</div>
-                  )}
-                </div>
-              ))}
+              <EvidenceSplitView result={verifyResult} />
             </div>
           )}
         </>
+      )}
+
+      {tab === "reviews" && (
+        <div className="card">
+          <h3>Human Review Queue ({reviews.length})</h3>
+          {reviews.length === 0 ? (
+            <p className="subtitle">No items in the review queue for this workspace.</p>
+          ) : (
+            reviews.map((r) => (
+              <div key={r.id} className="evidence-card">
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                  <strong>
+                    Report {r.report_id.slice(0, 8)} · {r.verdict} ({(r.reliability_score * 100).toFixed(1)}%)
+                  </strong>
+                  <span className="badge badge-warn">{r.status}</span>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Reviewer notes..."
+                  value={reviewNotes[r.id] || ""}
+                  onChange={(e) => setReviewNotes({ ...reviewNotes, [r.id]: e.target.value })}
+                />
+                <input
+                  type="text"
+                  placeholder="Optional edited response..."
+                  value={reviewEdits[r.id] || ""}
+                  onChange={(e) => setReviewEdits({ ...reviewEdits, [r.id]: e.target.value })}
+                />
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className="btn" onClick={() => handleReviewDecision(r.id, "approved")}>
+                    Approve
+                  </button>
+                  <button className="btn" onClick={() => handleReviewDecision(r.id, "edited")}>
+                    Save Edit
+                  </button>
+                  <button className="btn btn-danger" onClick={() => handleReviewDecision(r.id, "rejected")}>
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
       )}
 
       {tab === "sources" && (

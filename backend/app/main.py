@@ -10,8 +10,15 @@ from app.core.config import settings
 from app.core.db import init_db
 from app.core.logging import configure_logging, get_logger
 from app.services.ingest.service import IngestionService
+from app.services.qa.generator import build_generator
+from app.services.qa.service import QAService
+from app.services.report.service import ReportReviewService
+from app.services.retrieval.hybrid import HybridRetriever
 from app.services.retrieval.models import ModelRegistry
 from app.services.verify.service import VerificationService
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
 if settings.offline_mode:
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -36,10 +43,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         ingestion_service=ingestion_service,
         db_path=settings.db_path,
     )
+    generator, llm_loaded = build_generator(settings.models_dir, settings.llm_filename)
+    registry.generator = generator if llm_loaded else None
+    models_loaded["generator"] = llm_loaded
+    qa_service = QAService(
+        ingestion_service=ingestion_service,
+        retriever=HybridRetriever(registry),
+        generator=generator,
+        verify_service=verify_service,
+        db_path=settings.db_path,
+    )
 
     app.state.model_registry = registry
     app.state.ingestion_service = ingestion_service
     app.state.verify_service = verify_service
+    app.state.qa_service = qa_service
+    app.state.report_service = ReportReviewService(db_path=settings.db_path)
 
     logger.info(
         "satyacheck_started",
