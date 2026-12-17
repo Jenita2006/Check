@@ -22,8 +22,9 @@ SatyaCheck uses a multi-stage, deterministic + neural verification pipeline rath
 | Generator (P7) | `unsloth/Qwen3.5-4B-GGUF` (`Q4_K_M`) | Apache-2.0 |
 
 ## Training & Calibration Status
-- **Span Detector Fine-Tuning:** `NOT DONE` locally (GPU notebook provided in `ml/train/train_span_detector.ipynb` with `ml/train/synthetic_perturbations.py` doc-level splitting). Base LettuceDetect ModernBERT model is active.
-- **Calibrator:** Script ready (`ml/train/calibrate_scorer.py`); UI explicitly marks scores `Uncalibrated` when `models/calibrator.joblib` is absent.
+- **Span Detector Fine-Tuning:** `NOT DONE` locally (GPU notebook provided in `ml/train/train_span_detector.ipynb` with `ml/train/synthetic_perturbations.py` doc-level splitting). Base `KRLabsOrg/lettucedect-base-modernbert-en-v1` (`lettucedetect==0.3.0`) is active as the primary verdict driver, with confirmed `rule_number_mismatch`, `nli_contradiction`, and `self_contradiction` routing to `HUMAN_REVIEW` (never `ACCEPT`).
+- **Calibrator:** Trained on 250 `RAGTruth` `split == "train"` dev responses (`models/calibrator.joblib`, `CalibratedClassifierCV(LogisticRegression)`), reducing held-out Brier score to `0.1341`.
+- **NLI High-Entailment Override:** Tested on 150 unused source-disjoint `RAGTruth` test rows (`25` unique sources) and **removed** because it reduced recall (`0.8537 → 0.8293`) and F1 (`0.5385 → 0.5271`) without improving FPR (`0.4954`).
 
 ## Known Limitations
 - Organiser benchmark datasets and official evaluation harness have not been provided yet.

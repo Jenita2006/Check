@@ -27,6 +27,17 @@ Calibrated on **250** `split == "train"` dev responses (`dev_pos_rate = 0.32`), 
 | SatyaCheck (uncalibrated) | **0.6957** | 0.4848 | **0.5714** | **0.0598** | 0.1360 | 6045.99 |
 | SatyaCheck (calibrated, 250 dev) | **0.6957** | 0.4848 | **0.5714** | **0.0598** | **0.1341** | 6108.33 |
 
+## Final Logic Comparison on Unused Source-Disjoint RAGTruth Rows (`ml/eval/nli_override_report.json`)
+Evaluated **once** on **150** unused `split == "test"` rows (`skip_first = 770`, **25** unique `source_id`s disjoint from all prior tuning/eval splits, `pos_rate = 0.2733`):
+
+| Variant | Precision | Recall | F1 | FPR | p50 (ms) | p95 (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| **Final logic (without NLI override)** | **0.3933** | **0.8537** | **0.5385** | **0.4954** | 1537.88 | **7731.20** |
+| With NLI override (`min_entail >= 0.90`) | 0.3864 | 0.8293 | 0.5271 | 0.4954 | 1587.63 | 8958.83 |
+
+- **Decision:** Removed the NLI high-entailment override because it lowered both recall (`0.8537 → 0.8293`) and F1 (`0.5385 → 0.5271`).
+- Note: On this multi-sentence `RAGTruth` slice, the `HUMAN_REVIEW` guard for `rule_number_mismatch` / `nli_contradiction` / `self_contradiction` boosts recall to `0.8537` while raising FPR to `0.4954` (vs. `0.0598` FPR / `0.4848` recall when LettuceDetect alone gates the verdict).
+
 ## How to Run Official Evaluation
 Once the organiser JSONL dataset is placed at `ml/data/organiser/benchmark.jsonl`:
 ```bash

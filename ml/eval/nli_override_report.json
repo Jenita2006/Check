@@ -1,0 +1,31 @@
+{
+  "n": 150,
+  "unique_sources": 25,
+  "pos_rate": 0.2733,
+  "with_nli_override": {
+    "n": 150,
+    "tp": 34,
+    "fp": 54,
+    "fn": 7,
+    "tn": 55,
+    "precision": 0.3864,
+    "recall": 0.8293,
+    "f1": 0.5271,
+    "false_positive_rate": 0.4954,
+    "p50_latency_ms": 1587.63,
+    "p95_latency_ms": 8958.83
+  },
+  "without_nli_override": {
+    "n": 150,
+    "tp": 35,
+    "fp": 54,
+    "fn": 6,
+    "tn": 55,
+    "precision": 0.3933,
+    "recall": 0.8537,
+    "f1": 0.5385,
+    "false_positive_rate": 0.4954,
+    "p50_latency_ms": 1537.88,
+    "p95_latency_ms": 7731.2
+  }
+}

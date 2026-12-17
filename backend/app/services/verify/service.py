@@ -441,18 +441,11 @@ class VerificationService:
                 fs.check in ("rule_number_mismatch", "nli_contradiction", "self_contradiction")
                 for fs in flagged_spans
             )
-            all_supported_high_entail = (
-                bool(checkable_indices)
-                and all(c.status == "SUPPORTED" for c in claim_results if c.claim_type in ("factual", "inference"))
-                and min_entail_prob >= 0.90
-            )
-            if (len(detected_spans) == 0 or all_supported_high_entail) and not has_fabricated_cit and not has_hard_contradiction:
+            if len(detected_spans) == 0 and not has_fabricated_cit and not has_hard_contradiction:
                 verdict = "trustworthy"
                 recommendation = "ACCEPT"
                 reliability_score = max(reliability_score, 0.80)
                 hallucination_probability = round(1.0 - reliability_score, 4)
-                if all_supported_high_entail:
-                    flagged_spans = [fs for fs in flagged_spans if fs.check != "span_detector"]
             elif len(detected_spans) == 0 and not has_fabricated_cit and has_hard_contradiction:
                 # Confirmed number mismatch / NLI contradiction / self-contradiction must never be ACCEPT
                 verdict = "misleading"
