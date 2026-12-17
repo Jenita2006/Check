@@ -56,13 +56,19 @@ class LlamaCppGenerator(AnswerGenerator):
             f"<evidence>\n{joined}\n</evidence>\n\n"
             f"Question: {question}\n"
             "<|im_end|>\n"
-            "<|im_start|>assistant\n"
+            "<|im_start|>assistant\n<think>\n</think>\n"
         )
+
+    @staticmethod
+    def _clean_output(text: str) -> str:
+        cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+        cleaned = re.sub(r"<think>.*", "", cleaned, flags=re.DOTALL)
+        return cleaned.strip()
 
     def generate(self, question: str, chunks: list[dict[str, Any]]) -> str:
         prompt = self._build_prompt(question, chunks)
         out = self.llm(prompt, max_tokens=256, temperature=0.1, stop=["<|im_end|>"])
-        return str(out["choices"][0]["text"]).strip()
+        return self._clean_output(str(out["choices"][0]["text"]))
 
     def stream_generate(self, question: str, chunks: list[dict[str, Any]]) -> Iterator[str]:
         prompt = self._build_prompt(question, chunks)
