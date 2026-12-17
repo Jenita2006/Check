@@ -1,0 +1,31 @@
+# Reference inputs (keep out of Git)
+reference/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Local models, data, databases
+models/
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.faiss
+*.gguf
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment & OS
+.env
+.env.*
+!.env.example
+.DS_Store
