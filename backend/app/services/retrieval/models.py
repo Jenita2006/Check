@@ -43,16 +43,21 @@ class ModelRegistry:
         self.nli_tokenizer: Any = None
         self.nli_model: Any = None
         self.nli_id2label: dict[int, str] = {}
+        self.span_tokenizer: Any = None
         self.span_detector: Any = None
+        self.span_id2label: dict[int, str] = {}
         self.generator: Any = None
         self.embedding_cache = EmbeddingCache()
 
     def _resolve_local_dir(self, repo_id: str) -> Optional[Path]:
         slug = repo_id.replace("/", "__")
         candidate = self.models_dir / slug
-        if candidate.exists() and any(candidate.iterdir()):
-            return candidate
-        return None
+        if not candidate.exists() or not (candidate / "config.json").exists():
+            return None
+        # Do not load if an offline download is still in progress
+        if any(candidate.rglob("*.incomplete")):
+            return None
+        return candidate
 
     def load_startup_models(self) -> dict[str, bool]:
         """Load available local models from models_dir without network access."""
@@ -95,6 +100,26 @@ class ModelRegistry:
                 logger.info("model_loaded", model="nli", path=str(nli_dir))
             except Exception as exc:
                 logger.warning("model_load_failed", model="nli", error=str(exc))
+
+        span_dir = self._resolve_local_dir(settings.span_model)
+        if span_dir is not None:
+            try:
+                from transformers import AutoModelForTokenClassification, AutoTokenizer
+
+                self.span_tokenizer = AutoTokenizer.from_pretrained(
+                    str(span_dir), local_files_only=True
+                )
+                self.span_detector = AutoModelForTokenClassification.from_pretrained(
+                    str(span_dir), local_files_only=True
+                )
+                self.span_detector.eval()
+                self.span_id2label = {
+                    int(k): str(v).lower()
+                    for k, v in self.span_detector.config.id2label.items()
+                }
+                logger.info("model_loaded", model="span_detector", path=str(span_dir))
+            except Exception as exc:
+                logger.warning("model_load_failed", model="span_detector", error=str(exc))
 
         return self.status()
 

@@ -17,10 +17,13 @@ from app.services.ingest.service import IngestionService
 from app.services.retrieval.hybrid import HybridRetriever
 from app.services.retrieval.models import ModelRegistry
 from app.services.scoring.scorer import compute_scores
+from app.services.verify.citations import verify_citations
 from app.services.verify.claims import AtomicClaim, split_into_claims
 from app.services.verify.explanations import build_explanation
 from app.services.verify.nli import NLIChecker, NLIScores
 from app.services.verify.rules import check_rules
+from app.services.verify.self_contradiction import detect_self_contradictions
+from app.services.verify.spans import SpanDetector
 
 logger = get_logger(__name__)
 
@@ -49,9 +52,20 @@ class VerificationService:
         self.ingestion_service = ingestion_service
         self.retriever = HybridRetriever(registry)
         self.nli = NLIChecker(registry)
+        self.span_detector = SpanDetector(registry)
         self.db_path = db_path
 
-    def verify(self, request: VerifyRequest) -> VerifyResponse:
+    def verify(
+        self,
+        request: VerifyRequest,
+        *,
+        enable_nli: bool = True,
+        enable_rules: bool = True,
+        enable_spans: bool = True,
+        enable_citations: bool = True,
+        enable_self_contradiction: bool = True,
+        persist: bool = True,
+    ) -> VerifyResponse:
         start = time.perf_counter()
         report_id = str(uuid.uuid4())
 
@@ -75,22 +89,33 @@ class VerificationService:
                 top_k=thresholds.retrieval.top_k_rerank,
             )
             claim_evidence[c_idx] = ev_list
-            for e_idx, ev in enumerate(ev_list):
-                nli_pairs.append((ev["text"], claim.text))
-                pair_map.append((c_idx, e_idx))
+            if enable_nli:
+                for e_idx, ev in enumerate(ev_list):
+                    nli_pairs.append((ev["text"], claim.text))
+                    pair_map.append((c_idx, e_idx))
 
         # Batched NLI inference across all (evidence, claim) pairs
-        nli_results = self.nli.predict_batch(nli_pairs)
+        nli_results = self.nli.predict_batch(nli_pairs) if enable_nli else []
         nli_by_claim: dict[int, list[NLIScores]] = {c_idx: [] for c_idx in checkable_indices}
         for (c_idx, _), score in zip(pair_map, nli_results):
             nli_by_claim[c_idx].append(score)
+
+        # Self-contradiction check across claims within the response
+        self_contradictions = (
+            detect_self_contradictions(atomic_claims, self.nli, use_nli=enable_nli)
+            if enable_self_contradiction
+            else []
+        )
+        self_contra_by_id = {sc.claim_b_id: sc for sc in self_contradictions}
 
         claim_results: list[ClaimResult] = []
         flagged_spans: list[FlaggedSpan] = []
         max_contradiction_prob = 0.0
         rule_failures = 0
+        citation_failures = 0
         top_retrieval_scores: list[float] = []
         trust_scores: list[float] = []
+        all_top_evidence_texts: list[str] = []
 
         for idx, claim in enumerate(atomic_claims):
             if claim.claim_type not in ("factual", "inference"):
@@ -108,6 +133,68 @@ class VerificationService:
                 continue
 
             ev_list = claim_evidence.get(idx, [])
+            sc_hit = self_contra_by_id.get(claim.claim_id)
+            if sc_hit is not None:
+                reason = build_explanation("self_contradiction", claim.text, sc_hit.claim_a_text, sc_hit.reason)
+                flagged_spans.append(
+                    FlaggedSpan(
+                        text=claim.text,
+                        reason=reason,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        check="self_contradiction",
+                    )
+                )
+                claim_results.append(
+                    ClaimResult(
+                        claim_id=claim.claim_id,
+                        text=claim.text,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        claim_type=claim.claim_type,
+                        status="CONTRADICTED",
+                        evidence=ev_list,
+                        source=ev_list[0].get("source_name") if ev_list else None,
+                        explanation=reason,
+                    )
+                )
+                max_contradiction_prob = max(max_contradiction_prob, 0.9)
+                continue
+
+            if enable_citations:
+                cit_findings = verify_citations(claim.text, corpus_chunks)
+                bad_cits = [cf for cf in cit_findings if cf.status in ("not_found", "fabricated")]
+                if bad_cits:
+                    citation_failures += 1
+                    cf = bad_cits[0]
+                    check_name = f"citation_{cf.status}"
+                    reason = build_explanation(check_name, claim.text, None, cf.reason) if cf.status == "not_found" else cf.reason
+                    if cf.status == "not_found":
+                        reason = f"[{check_name}] {cf.reason}"
+                    flagged_spans.append(
+                        FlaggedSpan(
+                            text=claim.text,
+                            reason=reason,
+                            start_char=claim.start_char,
+                            end_char=claim.end_char,
+                            check=check_name,
+                        )
+                    )
+                    claim_results.append(
+                        ClaimResult(
+                            claim_id=claim.claim_id,
+                            text=claim.text,
+                            start_char=claim.start_char,
+                            end_char=claim.end_char,
+                            claim_type=claim.claim_type,
+                            status="CONTRADICTED" if cf.status == "fabricated" else "UNSUPPORTED",
+                            evidence=ev_list,
+                            source=ev_list[0].get("source_name") if ev_list else None,
+                            explanation=reason,
+                        )
+                    )
+                    continue
+
             if not ev_list:
                 claim_results.append(
                     ClaimResult(
@@ -123,6 +210,7 @@ class VerificationService:
                 continue
 
             best_ev = ev_list[0]
+            all_top_evidence_texts.append(best_ev["text"])
             best_ret_score = float(best_ev.get("retrieval_score", 0.0))
             top_retrieval_scores.append(best_ret_score)
 
@@ -148,16 +236,20 @@ class VerificationService:
 
             # Run deterministic rules against combined top evidence & best evidence
             combined_ev_text = " ".join(e["text"] for e in ev_list)
-            rule_res = check_rules(claim.text, best_ev["text"])
-            if rule_res.passed and len(ev_list) > 1:
-                rule_res = check_rules(claim.text, combined_ev_text)
+            if enable_rules:
+                rule_res = check_rules(claim.text, best_ev["text"])
+                if rule_res.passed and len(ev_list) > 1:
+                    rule_res = check_rules(claim.text, combined_ev_text)
+            else:
+                from app.services.verify.rules import RuleCheckResult
+                rule_res = RuleCheckResult(passed=True)
 
             nli_list = nli_by_claim.get(idx, [])
             best_entail = max((s.entailment for s in nli_list), default=0.0)
             best_contra = max((s.contradiction for s in nli_list), default=0.0)
             max_contradiction_prob = max(max_contradiction_prob, best_contra)
 
-            nli_loaded = self.registry.nli_model is not None
+            nli_loaded = enable_nli and (self.registry.nli_model is not None)
 
             if rule_res.contradicted or best_contra >= thresholds.nli.contradiction_threshold:
                 if not rule_res.passed:
@@ -265,8 +357,30 @@ class VerificationService:
                     )
                 )
 
+        # Token-level span detector over the full response against top evidence
+        span_coverage = 0.0
+        if enable_spans and all_top_evidence_texts:
+            combined_ctx = "\n".join(dict.fromkeys(all_top_evidence_texts))
+            detected_spans = self.span_detector.detect(combined_ctx, request.response_text)
+            if detected_spans:
+                flagged_chars = sum(s.end_char - s.start_char for s in detected_spans)
+                span_coverage = min(1.0, flagged_chars / max(1, len(request.response_text)))
+                existing_texts = {fs.text for fs in flagged_spans}
+                for ds in detected_spans:
+                    if ds.text not in existing_texts:
+                        flagged_spans.append(
+                            FlaggedSpan(
+                                text=ds.text,
+                                reason=build_explanation("span_detector", ds.text, combined_ctx, f"Unsupported span score {ds.score:.2f}."),
+                                start_char=ds.start_char,
+                                end_char=ds.end_char,
+                                check="span_detector",
+                            )
+                        )
+
         n_checked = len(checkable_indices)
         rule_failure_rate = (rule_failures / n_checked) if n_checked > 0 else 0.0
+        citation_failure_rate = (citation_failures / n_checked) if n_checked > 0 else 0.0
         retrieval_quality: Optional[float] = (
             sum(top_retrieval_scores) / len(top_retrieval_scores)
             if top_retrieval_scores
@@ -279,7 +393,9 @@ class VerificationService:
         scored = compute_scores(
             claims=claim_results,
             max_contradiction_prob=max_contradiction_prob,
+            span_coverage=span_coverage,
             rule_failure_rate=rule_failure_rate,
+            citation_failure_rate=citation_failure_rate,
             retrieval_quality=retrieval_quality,
             source_credibility=source_credibility,
         )
@@ -302,7 +418,8 @@ class VerificationService:
             report_id=report_id,
         )
 
-        self._persist_report(request.workspace_id, response)
+        if persist:
+            self._persist_report(request.workspace_id, response)
         logger.info(
             "verify_completed",
             report_id=report_id,

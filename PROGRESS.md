@@ -27,7 +27,9 @@
 - [x] **Phase 2**: MVP (Stage 2): ingestion, claims, evidence, NLI and rules, flagged spans, score, simple UI.
   - Built: `core/thresholds.yaml` + `thresholds.py`, `services/ingest/{chunker,loaders,service}.py` (token chunking ~200/40 overlap, workspace isolation, filename sanitization, SHA-256 dedup, delete), `services/retrieval/{models,hybrid}.py` (FAISS + BM25 + RRF + CrossEncoder reranker + LRU cache), `services/verify/{claims,rules,nli,explanations,service}.py`, `services/scoring/scorer.py`, `POST/GET/DELETE /api/v1/sources`, and React+Vite+TS UI (`frontend/`).
   - Tests: `pytest backend/tests/ -v` — 9 passed in 1.17s (including all 4 defect regressions); `frontend/` `tsc -b && vite build` passed.
-- [ ] **Phase 3**: Span detector, citation and self-contradiction checks, evaluation script.
+- [x] **Phase 3**: Span detector, citation and self-contradiction checks, evaluation script.
+  - Built: `services/verify/spans.py` (ModernBERT token-level span detector), `services/verify/self_contradiction.py` (intra-response rule + NLI contradiction check), `services/verify/citations.py` (offline URL/DOI/Author-Year check with positive-proof fabrication rule), `ml/data/loaders.py`, `ml/eval/run.py` (precision/recall/F1/FPR/p50/p95 + ablations).
+  - Tests: `pytest backend/tests/ -v` — 12 passed in 1.18s; `ml/eval/run.py` ran on 6 hand-written sanity cases with `bge-small-en-v1.5` + `ms-marco-MiniLM-L6-v2` (p50=123.36ms, p95=507.47ms). (`nli-deberta-v3-base` and `lettucedect-base-modernbert-en-v1` still downloading in background).
 - [ ] **Phase 4**: Document Q&A.
 - [ ] **Phase 5**: Fine-tuning and calibration.
 - [ ] **Phase 6**: Dashboard and review queue.

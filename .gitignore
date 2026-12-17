@@ -11,8 +11,8 @@ __pycache__/
 *.egg-info/
 
 # Local models, data, databases
-models/
-data/
+/models/
+/data/
 *.db
 *.sqlite
 *.sqlite3
