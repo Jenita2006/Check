@@ -47,7 +47,27 @@ def test_numeric_entity_unit_binding_60_computers(tmp_path: Path, monkeypatch) -
         data = resp.json()
         assert data["claims"][0]["status"] == "CONTRADICTED"
         assert data["claims"][0]["suggested_correction"] == "20"
+        assert data["verdict"] != "trustworthy"
+        assert data["recommendation"] in {"HUMAN_REVIEW", "REJECT"}
         assert len(data["flagged_spans"]) >= 1
+
+
+def test_negation_does_not_open_on_weekdays(tmp_path: Path, monkeypatch) -> None:
+    """API test for negation contradiction: 'does not open on weekdays'."""
+    with _make_client(tmp_path, monkeypatch) as client:
+        resp = client.post(
+            "/api/v1/verify",
+            json={
+                "response_text": "The library does not open on weekdays.",
+                "source_context": ["The library opens at 8 AM on weekdays."],
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["claims"][0]["status"] == "CONTRADICTED"
+        assert data["verdict"] != "trustworthy"
+        assert data["recommendation"] in {"HUMAN_REVIEW", "REJECT"}
+        assert data["reliability_score"] <= 0.35
 
 
 def test_defect2_token_chunking_with_provenance() -> None:

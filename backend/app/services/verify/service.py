@@ -434,10 +434,20 @@ class VerificationService:
 
         if enable_spans and self.registry.span_detector is not None and scored.verifiability != "unverifiable":
             has_fabricated_cit = any(fs.check == "citation_fabricated" for fs in flagged_spans)
-            if len(detected_spans) == 0 and not has_fabricated_cit:
+            has_hard_contradiction = any(
+                fs.check in ("rule_number_mismatch", "nli_contradiction", "self_contradiction")
+                for fs in flagged_spans
+            )
+            if len(detected_spans) == 0 and not has_fabricated_cit and not has_hard_contradiction:
                 verdict = "trustworthy"
                 recommendation = "ACCEPT"
                 reliability_score = max(reliability_score, 0.80)
+                hallucination_probability = round(1.0 - reliability_score, 4)
+            elif len(detected_spans) == 0 and not has_fabricated_cit and has_hard_contradiction:
+                # Confirmed number mismatch / NLI contradiction / self-contradiction must never be ACCEPT
+                verdict = "misleading"
+                recommendation = "HUMAN_REVIEW"
+                reliability_score = min(reliability_score, 0.35)
                 hallucination_probability = round(1.0 - reliability_score, 4)
             else:
                 verdict = "fabricated" if has_fabricated_cit else "misleading"
