@@ -111,6 +111,7 @@ class VerificationService:
         claim_results: list[ClaimResult] = []
         flagged_spans: list[FlaggedSpan] = []
         max_contradiction_prob = 0.0
+        min_entail_prob = 1.0
         rule_failures = 0
         citation_failures = 0
         top_retrieval_scores: list[float] = []
@@ -248,6 +249,8 @@ class VerificationService:
             best_entail = max((s.entailment for s in nli_list), default=0.0)
             best_contra = max((s.contradiction for s in nli_list), default=0.0)
             max_contradiction_prob = max(max_contradiction_prob, best_contra)
+            if nli_list:
+                min_entail_prob = min(min_entail_prob, best_entail)
 
             nli_loaded = enable_nli and (self.registry.nli_model is not None)
 
@@ -438,11 +441,18 @@ class VerificationService:
                 fs.check in ("rule_number_mismatch", "nli_contradiction", "self_contradiction")
                 for fs in flagged_spans
             )
-            if len(detected_spans) == 0 and not has_fabricated_cit and not has_hard_contradiction:
+            all_supported_high_entail = (
+                bool(checkable_indices)
+                and all(c.status == "SUPPORTED" for c in claim_results if c.claim_type in ("factual", "inference"))
+                and min_entail_prob >= 0.90
+            )
+            if (len(detected_spans) == 0 or all_supported_high_entail) and not has_fabricated_cit and not has_hard_contradiction:
                 verdict = "trustworthy"
                 recommendation = "ACCEPT"
                 reliability_score = max(reliability_score, 0.80)
                 hallucination_probability = round(1.0 - reliability_score, 4)
+                if all_supported_high_entail:
+                    flagged_spans = [fs for fs in flagged_spans if fs.check != "span_detector"]
             elif len(detected_spans) == 0 and not has_fabricated_cit and has_hard_contradiction:
                 # Confirmed number mismatch / NLI contradiction / self-contradiction must never be ACCEPT
                 verdict = "misleading"

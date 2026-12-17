@@ -47,13 +47,17 @@ docker compose down
 Using `uv` (recommended):
 ```bash
 uv venv --python 3.11 .venv
+uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 || uv pip install --python .venv/bin/python torch==2.15.0
 uv pip install --python .venv/bin/python -r backend/requirements.txt
+uv pip install --python .venv/bin/python --no-deps "lettucedetect @ git+https://github.com/KRLabsOrg/LettuceDetect.git@af01c274172b18125b788df22d925c570cb99777"
 ```
 Or using standard `venv` + `pip`:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 || pip install torch==2.15.0
 pip install -r backend/requirements.txt
+pip install --no-deps "lettucedetect @ git+https://github.com/KRLabsOrg/LettuceDetect.git@af01c274172b18125b788df22d925c570cb99777"
 ```
 
 #### 2. (Only if `models/` is missing) Download local models once while online

@@ -22,4 +22,3 @@ joblib==1.6.0
 sqlglot==26.0.0
 huggingface-hub==2.7.0
 llama-cpp-python==0.3.38
-lettucedetect @ git+https://github.com/KRLabsOrg/LettuceDetect.git@af01c274172b18125b788df22d925c570cb99777
