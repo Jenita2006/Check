@@ -138,7 +138,7 @@ def eval_split(service: VerificationService, examples: list[EvalExample]) -> dic
 
 def main() -> None:
     ragtruth_dir = ROOT / "ml" / "data" / "ragtruth"
-    dev_ex, test_ex = load_ragtruth_splits(ragtruth_dir, max_dev=250, max_test=150, test_offset=120)
+    dev_ex, test_ex = load_ragtruth_splits(ragtruth_dir, max_dev=250, max_test=150, test_offset=270)
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)

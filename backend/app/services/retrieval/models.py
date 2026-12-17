@@ -105,19 +105,12 @@ class ModelRegistry:
         span_dir = self._resolve_local_dir(settings.span_model)
         if span_dir is not None:
             try:
-                from transformers import AutoModelForTokenClassification, AutoTokenizer
+                from lettucedetect.models.inference import HallucinationDetector
 
-                self.span_tokenizer = AutoTokenizer.from_pretrained(
-                    str(span_dir), local_files_only=True
+                self.span_detector = HallucinationDetector(
+                    method="transformer",
+                    model_path=str(span_dir),
                 )
-                self.span_detector = AutoModelForTokenClassification.from_pretrained(
-                    str(span_dir), local_files_only=True
-                )
-                self.span_detector.eval()
-                self.span_id2label = {
-                    int(k): str(v).lower()
-                    for k, v in self.span_detector.config.id2label.items()
-                }
                 logger.info("model_loaded", model="span_detector", path=str(span_dir))
             except Exception as exc:
                 logger.warning("model_load_failed", model="span_detector", error=str(exc))

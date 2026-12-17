@@ -251,8 +251,8 @@ class VerificationService:
 
             nli_loaded = enable_nli and (self.registry.nli_model is not None)
 
-            # If NLI strongly entails the claim, do not let heuristic negation rule override it
-            if nli_loaded and best_entail >= 0.65 and rule_res.check_name == "rule_negation_mismatch":
+            # Disable heuristic negation rule when NLI is loaded (ablation showed it hurts dev F1)
+            if nli_loaded and rule_res.check_name == "rule_negation_mismatch":
                 from app.services.verify.rules import RuleCheckResult
                 rule_res = RuleCheckResult(passed=True)
 
@@ -331,6 +331,20 @@ class VerificationService:
                         source=best_ev.get("source_name"),
                     )
                 )
+            elif nli_loaded:
+                # NLI 'neutral' must not flag a claim by itself
+                claim_results.append(
+                    ClaimResult(
+                        claim_id=claim.claim_id,
+                        text=claim.text,
+                        start_char=claim.start_char,
+                        end_char=claim.end_char,
+                        claim_type=claim.claim_type,
+                        status="SUPPORTED",
+                        evidence=ev_list,
+                        source=best_ev.get("source_name"),
+                    )
+                )
             else:
                 check_name = "insufficient_evidence"
                 reason = build_explanation(
@@ -362,28 +376,26 @@ class VerificationService:
                     )
                 )
 
-        # Token-level span detector over the full response against top evidence
+        # Token-level span detector (LettuceDetect) over the full response against full context
         span_coverage = 0.0
-        if enable_spans and all_top_evidence_texts:
-            combined_ctx = "\n".join(dict.fromkeys(all_top_evidence_texts))
+        detected_spans: list = []
+        if enable_spans and (all_top_evidence_texts or request.source_context):
+            combined_ctx = (
+                "\n".join(request.source_context)
+                if request.source_context
+                else "\n".join(dict.fromkeys(all_top_evidence_texts))
+            )
             detected_spans = self.span_detector.detect(combined_ctx, request.response_text)
-            ctx_lower = combined_ctx.lower()
-            # Only suppress non-numeric verbatim substrings; numeric spans must be bound to entity/unit
-            filtered_spans = [
-                ds
-                for ds in detected_spans
-                if any(ch.isdigit() for ch in ds.text) or ds.text.lower() not in ctx_lower
-            ]
-            if filtered_spans:
-                flagged_chars = sum(s.end_char - s.start_char for s in filtered_spans)
+            if detected_spans:
+                flagged_chars = sum(s.end_char - s.start_char for s in detected_spans)
                 span_coverage = min(1.0, flagged_chars / max(1, len(request.response_text)))
                 existing_texts = {fs.text for fs in flagged_spans}
-                for ds in filtered_spans:
+                for ds in detected_spans:
                     if ds.text not in existing_texts:
                         flagged_spans.append(
                             FlaggedSpan(
                                 text=ds.text,
-                                reason=build_explanation("span_detector", ds.text, combined_ctx, f"Unsupported span score {ds.score:.2f}."),
+                                reason=build_explanation("span_detector", ds.text, combined_ctx, f"Unsupported span confidence {ds.score:.2f}."),
                                 start_char=ds.start_char,
                                 end_char=ds.end_char,
                                 check="span_detector",
@@ -413,18 +425,38 @@ class VerificationService:
             calibrated_model=self.registry.calibrator,
         )
 
+        # Best dev-ablation system (A: LettuceDetect) drives verdict when loaded;
+        # other checks remain in claims[]/flagged_spans[] for explanations.
+        verdict = scored.verdict
+        recommendation = scored.recommendation
+        reliability_score = scored.reliability_score
+        hallucination_probability = scored.hallucination_probability
+
+        if enable_spans and self.registry.span_detector is not None and scored.verifiability != "unverifiable":
+            has_fabricated_cit = any(fs.check == "citation_fabricated" for fs in flagged_spans)
+            if len(detected_spans) == 0 and not has_fabricated_cit:
+                verdict = "trustworthy"
+                recommendation = "ACCEPT"
+                reliability_score = max(reliability_score, 0.80)
+                hallucination_probability = round(1.0 - reliability_score, 4)
+            else:
+                verdict = "fabricated" if has_fabricated_cit else "misleading"
+                recommendation = "REJECT"
+                reliability_score = min(reliability_score, 0.35)
+                hallucination_probability = round(1.0 - reliability_score, 4)
+
         latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
         response = VerifyResponse(
-            reliability_score=scored.reliability_score,
-            hallucination_probability=scored.hallucination_probability,
-            verdict=scored.verdict,
+            reliability_score=reliability_score,
+            hallucination_probability=hallucination_probability,
+            verdict=verdict,
             flagged_spans=flagged_spans,
             confidence=scored.confidence,
             factual_consistency=scored.factual_consistency,
             semantic_correctness=scored.semantic_correctness,
             source_credibility=scored.source_credibility,
             claims=claim_results,
-            recommendation=scored.recommendation,
+            recommendation=recommendation,
             verifiability=scored.verifiability,
             calibrated=scored.calibrated,
             latency_ms=latency_ms,
