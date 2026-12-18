@@ -27,9 +27,11 @@ SatyaCheck uses a multi-stage, deterministic + neural verification pipeline rath
 - **NLI High-Entailment Override:** Tested on 150 unused source-disjoint `RAGTruth` test rows (`25` unique sources) and **removed** because it reduced recall (`0.8537 → 0.8293`) and F1 (`0.5385 → 0.5271`) without improving FPR (`0.4954`).
 
 ## Known Limitations
-- Organiser benchmark datasets and official evaluation harness have not been provided yet.
-- Clause-level number binding handles standard prose and `Key: Value` patterns; complex multi-clause coreference relies on NLI.
-- Text-to-SQL uses deterministic schema-matched templates for common aggregations/filters and routes low-confidence queries to `HUMAN_REVIEW`.
+- **Organiser benchmark & harness:** Official organiser datasets and evaluation harness have not been received in `reference/`.
+- **Task-type variance (on 1,780 unused RAGTruth test rows):** `QA` precision is `0.4937` (`95% CI [0.4309, 0.5567]`) vs `Data2txt` `0.8792`, while `Data2txt` FPR is `0.2166` (`95% CI [0.1746, 0.2654]`) vs `QA` `0.1635`; `Summary` rows were not present in the `offset > 920` unused test slice.
+- **Fine-tuning & ONNX int8:** ModernBERT span detector fine-tuning (`ml/train/train_span_detector.ipynb`) is `NOT DONE` locally (base `lettucedect-base-modernbert-en-v1` is active), and NLI (`nli-deberta-v3-base`) runs on PyTorch CPU rather than ONNX int8.
+- **Time-budgeted partial verification:** Responses exceeding `max_verify_seconds: 7.5` or `max_nli_pairs: 24` stop early and route remaining claims to `HUMAN_REVIEW` (`3 / 1,780` rows hit the budget).
+- **SQL Q&A:** Deterministic schema-matched templates handle common aggregations/filters and route low-confidence queries to `HUMAN_REVIEW`.
 
 ## Resource Footprint
 - 4 verification/retrieval models total ~1.6 GB on disk; runs on CPU in <10s per `/verify` request.

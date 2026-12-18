@@ -1,0 +1,104 @@
+{
+  "dataset": "ParticleMedia/RAGTruth (all unused split=='test' rows after offset=920)",
+  "total_rows": 1780,
+  "budget_exceeded_count": 3,
+  "response_chars": {
+    "median": 791,
+    "p95": 1463,
+    "max": 2024
+  },
+  "context_chars": {
+    "median": 1847,
+    "p95": 3552,
+    "max": 5533
+  },
+  "overall": {
+    "n": 1780,
+    "tp": 613,
+    "fp": 189,
+    "fn": 113,
+    "tn": 865,
+    "precision": 0.7643,
+    "precision_95ci": [
+      0.7337,
+      0.7924
+    ],
+    "recall": 0.8444,
+    "recall_95ci": [
+      0.8162,
+      0.8689
+    ],
+    "f1": 0.8024,
+    "f1_95ci": [
+      0.7783,
+      0.8235
+    ],
+    "false_positive_rate": 0.1793,
+    "fpr_95ci": [
+      0.1573,
+      0.2036
+    ],
+    "p50_latency_ms": 2425.44,
+    "p95_latency_ms": 5388.04
+  },
+  "by_task_type": {
+    "Data2txt": {
+      "n": 880,
+      "tp": 495,
+      "fp": 68,
+      "fn": 71,
+      "tn": 246,
+      "precision": 0.8792,
+      "precision_95ci": [
+        0.8497,
+        0.9036
+      ],
+      "recall": 0.8746,
+      "recall_95ci": [
+        0.8447,
+        0.8993
+      ],
+      "f1": 0.8769,
+      "f1_95ci": [
+        0.8566,
+        0.8967
+      ],
+      "false_positive_rate": 0.2166,
+      "fpr_95ci": [
+        0.1746,
+        0.2654
+      ],
+      "p50_latency_ms": 3577.3,
+      "p95_latency_ms": 6290.69
+    },
+    "QA": {
+      "n": 900,
+      "tp": 118,
+      "fp": 121,
+      "fn": 42,
+      "tn": 619,
+      "precision": 0.4937,
+      "precision_95ci": [
+        0.4309,
+        0.5567
+      ],
+      "recall": 0.7375,
+      "recall_95ci": [
+        0.6643,
+        0.7995
+      ],
+      "f1": 0.5915,
+      "f1_95ci": [
+        0.5313,
+        0.6475
+      ],
+      "false_positive_rate": 0.1635,
+      "fpr_95ci": [
+        0.1386,
+        0.1919
+      ],
+      "p50_latency_ms": 1225.16,
+      "p95_latency_ms": 2962.02
+    }
+  }
+}

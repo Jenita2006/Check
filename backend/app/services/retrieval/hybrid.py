@@ -34,6 +34,18 @@ class HybridRetriever:
             return []
 
         k_final = top_k or thresholds.retrieval.top_k_rerank
+        if len(chunks) <= k_final:
+            q_set = set(_tokenize(query))
+            results: list[dict[str, Any]] = []
+            for ch in chunks:
+                item = dict(ch)
+                d_set = set(_tokenize(ch["text"]))
+                overlap = (len(q_set & d_set) / len(q_set)) if q_set else 0.0
+                item["retrieval_score"] = round(max(0.25, overlap), 4)
+                results.append(item)
+            results.sort(key=lambda x: x["retrieval_score"], reverse=True)
+            return results
+
         texts = [c["text"] for c in chunks]
 
         # 1. BM25 retrieval

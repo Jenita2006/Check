@@ -111,6 +111,7 @@ Open **http://127.0.0.1:5173** in your browser.
   - Unsupported Spans: `KRLabsOrg/lettucedect-base-modernbert-en-v1` (MIT)
   - Optional Generator (P7): `unsloth/Qwen3.5-4B-GGUF` (`Q4_K_M`, Apache-2.0; falls back to deterministic extractive citation synthesis if not downloaded)
 - **macOS Docker note:** Docker Desktop on macOS runs Linux containers on CPU without Apple GPU passthrough. `/api/v1/verify` is fast on CPU; for GPU-accelerated P7 generation, run the backend natively (Option B).
+- **Tested Input Lengths & Latency Budget:** Verified on `1,780` RAGTruth responses up to **`2,024` response chars** and **`5,533` context chars** (`p50 = 2.43s`, `p95 = 5.39s` on CPU). Requests enforce a `7.5s` verification budget (`max_verify_seconds: 7.5`, `max_nli_pairs: 24`) and return a partial result marked `HUMAN_REVIEW` if exceeded; hard API input cap is `50,000` chars.
 
 ## API Endpoints
 - `GET /api/v1/health` — system & loaded model status

@@ -76,12 +76,17 @@ class VerificationService:
             i for i, c in enumerate(atomic_claims) if c.claim_type in ("factual", "inference")
         ]
 
-        # Retrieve top-3 evidence chunks per checkable claim
+        # Retrieve top-3 evidence chunks per checkable claim (with time & NLI pair budget)
         claim_evidence: dict[int, list[dict[str, Any]]] = {}
         nli_pairs: list[tuple[str, str]] = []
         pair_map: list[tuple[int, int]] = []  # (claim_idx, ev_idx)
+        budget_exceeded = False
+        per_claim_nli = 1 if len(checkable_indices) > 8 else thresholds.retrieval.top_k_rerank
 
         for c_idx in checkable_indices:
+            if (time.perf_counter() - start) > thresholds.retrieval.max_verify_seconds:
+                budget_exceeded = True
+                break
             claim = atomic_claims[c_idx]
             ev_list = self.retriever.search_chunks(
                 claim.text,
@@ -90,7 +95,9 @@ class VerificationService:
             )
             claim_evidence[c_idx] = ev_list
             if enable_nli:
-                for e_idx, ev in enumerate(ev_list):
+                for e_idx, ev in enumerate(ev_list[:per_claim_nli]):
+                    if len(nli_pairs) >= thresholds.retrieval.max_nli_pairs:
+                        break
                     nli_pairs.append((ev["text"], claim.text))
                     pair_map.append((c_idx, e_idx))
 
@@ -437,10 +444,47 @@ class VerificationService:
 
         if enable_spans and self.registry.span_detector is not None and scored.verifiability != "unverifiable":
             has_fabricated_cit = any(fs.check == "citation_fabricated" for fs in flagged_spans)
-            if len(detected_spans) == 0 and not has_fabricated_cit:
+
+            # Two-check agreement on the same claim, OR single contradiction on short claim + source_context
+            is_short_supplied = request.source_context is not None and len(checkable_indices) <= 2
+            confirmed_contradiction = False
+            for c in claim_results:
+                if c.claim_type not in ("factual", "inference"):
+                    continue
+                c_checks = {
+                    fs.check
+                    for fs in flagged_spans
+                    if fs.start_char is not None
+                    and fs.end_char is not None
+                    and not (fs.end_char <= c.start_char or fs.start_char >= c.end_char)
+                }
+                has_num = "rule_number_mismatch" in c_checks
+                has_nli = "nli_contradiction" in c_checks
+                has_span_c = any(
+                    not (ds.end_char <= c.start_char or ds.start_char >= c.end_char)
+                    for ds in detected_spans
+                )
+                if (has_num and has_nli) or ((has_num or has_nli) and has_span_c):
+                    confirmed_contradiction = True
+                    break
+                if is_short_supplied and len(c.text) <= 120 and (has_num or has_nli):
+                    confirmed_contradiction = True
+                    break
+
+            if budget_exceeded:
+                verdict = "partially_reliable"
+                recommendation = "HUMAN_REVIEW"
+                reliability_score = min(reliability_score, 0.50)
+                hallucination_probability = round(1.0 - reliability_score, 4)
+            elif len(detected_spans) == 0 and not has_fabricated_cit and not confirmed_contradiction:
                 verdict = "trustworthy"
                 recommendation = "ACCEPT"
                 reliability_score = max(reliability_score, 0.80)
+                hallucination_probability = round(1.0 - reliability_score, 4)
+            elif len(detected_spans) == 0 and not has_fabricated_cit and confirmed_contradiction:
+                verdict = "misleading"
+                recommendation = "HUMAN_REVIEW"
+                reliability_score = min(reliability_score, 0.35)
                 hallucination_probability = round(1.0 - reliability_score, 4)
             else:
                 verdict = "fabricated" if has_fabricated_cit else "misleading"

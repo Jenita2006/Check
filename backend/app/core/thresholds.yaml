@@ -8,6 +8,8 @@ retrieval:
   top_k_rerank: 3
   rrf_k: 60
   min_evidence_score: 0.15
+  max_verify_seconds: 7.5
+  max_nli_pairs: 24
 
 nli:
   entailment_threshold: 0.40
