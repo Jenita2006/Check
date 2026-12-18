@@ -24,13 +24,15 @@ cd satyacheck
 
 ---
 
-### Option A: Run with Docker Compose (Recommended)
+### Option A: One-Command Demo with Docker Compose (Recommended)
 
 **Prerequisite:** Docker Desktop (or Docker Engine + Compose) must be running.
 
+Start everything, warm up `/verify` and `/ask`, run the three safety checks, and print the URL + `PASS`/`FAIL`:
 ```bash
-docker compose up --build
+./scripts/demo_start.sh
 ```
+(Pass `./scripts/demo_start.sh --build` after pulling code changes, or run `docker compose up --build` directly.)
 
 Once started:
 - **Web Dashboard (Docker Nginx):** http://localhost:5173
