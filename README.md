@@ -14,8 +14,13 @@ unzip satyacheck.zip
 cd satyacheck
 ```
 
-> **About `models/`:** If the zip already includes the `models/` folder (`models/manifest.json`), **no internet connection is needed**—skip straight to Option A or Option B.
-> If `models/` is not included, run the one-time download step while online (see *Downloading Models* below).
+> **About `models/`:** If the archive already includes the `models/` folder (`models/manifest.json`), **no internet connection is needed**—skip straight to Option A or Option B.
+> If `models/` is missing (e.g. a fresh `git clone`), download the pinned models once while online before starting:
+> ```bash
+> python3 -m venv .venv && .venv/bin/pip install huggingface-hub
+> .venv/bin/python scripts/download_models.py --include-llm
+> ```
+> (Omit `--include-llm` to download only the 4 verification models `~1.6 GB` instead of also downloading `Qwen3.5-4B-Q4_K_M.gguf` `~2.74 GB`.)
 
 ---
 
@@ -99,7 +104,7 @@ Open **http://127.0.0.1:5173** in your browser.
    ```bash
    PYTHONPATH=backend .venv/bin/pytest backend/tests/ -v
    ```
-   Expected: `22 passed`.
+   Expected: `26 passed`.
 
 ---
 
