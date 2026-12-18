@@ -1,0 +1,18 @@
+{
+  "n": 150,
+  "unique_sources": 25,
+  "pos_rate": 0.64,
+  "final_detector_verdict_logic": {
+    "n": 150,
+    "tp": 87,
+    "fp": 9,
+    "fn": 9,
+    "tn": 45,
+    "precision": 0.9062,
+    "recall": 0.9062,
+    "f1": 0.9062,
+    "false_positive_rate": 0.1667,
+    "p50_latency_ms": 5515.31,
+    "p95_latency_ms": 12776.67
+  }
+}

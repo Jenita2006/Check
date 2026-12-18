@@ -429,7 +429,7 @@ class VerificationService:
         )
 
         # Best dev-ablation system (A: LettuceDetect) drives verdict when loaded;
-        # other checks remain in claims[]/flagged_spans[] for explanations.
+        # other checks remain in claims[]/flagged_spans[] as warnings/explanations.
         verdict = scored.verdict
         recommendation = scored.recommendation
         reliability_score = scored.reliability_score
@@ -437,20 +437,10 @@ class VerificationService:
 
         if enable_spans and self.registry.span_detector is not None and scored.verifiability != "unverifiable":
             has_fabricated_cit = any(fs.check == "citation_fabricated" for fs in flagged_spans)
-            has_hard_contradiction = any(
-                fs.check in ("rule_number_mismatch", "nli_contradiction", "self_contradiction")
-                for fs in flagged_spans
-            )
-            if len(detected_spans) == 0 and not has_fabricated_cit and not has_hard_contradiction:
+            if len(detected_spans) == 0 and not has_fabricated_cit:
                 verdict = "trustworthy"
                 recommendation = "ACCEPT"
                 reliability_score = max(reliability_score, 0.80)
-                hallucination_probability = round(1.0 - reliability_score, 4)
-            elif len(detected_spans) == 0 and not has_fabricated_cit and has_hard_contradiction:
-                # Confirmed number mismatch / NLI contradiction / self-contradiction must never be ACCEPT
-                verdict = "misleading"
-                recommendation = "HUMAN_REVIEW"
-                reliability_score = min(reliability_score, 0.35)
                 hallucination_probability = round(1.0 - reliability_score, 4)
             else:
                 verdict = "fabricated" if has_fabricated_cit else "misleading"

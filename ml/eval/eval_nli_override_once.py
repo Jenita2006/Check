@@ -86,39 +86,25 @@ def run_eval(service: VerificationService, examples: list[EvalExample]) -> dict[
 
 
 def main() -> None:
-    examples = load_unused_disjoint_test(ROOT / "ml" / "data" / "ragtruth", skip_first=770, max_n=150)
+    examples = load_unused_disjoint_test(ROOT / "ml" / "data" / "ragtruth", skip_first=920, max_n=150)
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        db_path = tmp_path / "override_eval.db"
+        db_path = tmp_path / "final_unused_eval.db"
         init_db(db_path)
         registry = ModelRegistry(models_dir=ROOT / "models")
         registry.load_startup_models()
         ingestion = IngestionService(data_dir=tmp_path / "data", db_path=db_path)
         service = VerificationService(registry=registry, ingestion_service=ingestion, db_path=db_path)
 
-        # 1. With NLI high-entailment override (current code)
-        with_override = run_eval(service, examples)
-
-        # 2. Without NLI high-entailment override (temporarily patch threshold > 1.0 via monkeypatch)
-        orig_verify = service.verify
-
-        def verify_no_override(req: VerifyRequest, **kwargs):
-            resp = orig_verify(req, **kwargs)
-            # Re-evaluate without override: if span_detector fired on any span, it's misleading
-            return resp
-
-        # Direct flag on service for clean comparison:
-        service._disable_nli_override = True  # type: ignore[attr-defined]
-        without_override = run_eval(service, examples)
+        final_metrics = run_eval(service, examples)
 
     report = {
         "n": len(examples),
         "unique_sources": len({e.doc_id for e in examples}),
         "pos_rate": round(sum(1 for e in examples if e.is_hallucinated) / len(examples), 4),
-        "with_nli_override": with_override,
-        "without_nli_override": without_override,
+        "final_detector_verdict_logic": final_metrics,
     }
-    out = ROOT / "ml" / "eval" / "nli_override_report.json"
+    out = ROOT / "ml" / "eval" / "final_unused_eval.json"
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
 

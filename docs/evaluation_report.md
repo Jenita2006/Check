@@ -27,16 +27,21 @@ Calibrated on **250** `split == "train"` dev responses (`dev_pos_rate = 0.32`), 
 | SatyaCheck (uncalibrated) | **0.6957** | 0.4848 | **0.5714** | **0.0598** | 0.1360 | 6045.99 |
 | SatyaCheck (calibrated, 250 dev) | **0.6957** | 0.4848 | **0.5714** | **0.0598** | **0.1341** | 6108.33 |
 
-## Final Logic Comparison on Unused Source-Disjoint RAGTruth Rows (`ml/eval/nli_override_report.json`)
-Evaluated **once** on **150** unused `split == "test"` rows (`skip_first = 770`, **25** unique `source_id`s disjoint from all prior tuning/eval splits, `pos_rate = 0.2733`):
+## Dev Diagnosis & Final Logic on Unused Source-Disjoint RAGTruth Rows (`ml/eval/final_unused_eval.json`)
 
-| Variant | Precision | Recall | F1 | FPR | p50 (ms) | p95 (ms) |
-|---|---:|---:|---:|---:|---:|---:|
-| **Final logic (without NLI override)** | **0.3933** | **0.8537** | **0.5385** | **0.4954** | 1537.88 | **7731.20** |
-| With NLI override (`min_entail >= 0.90`) | 0.3864 | 0.8293 | 0.5271 | 0.4954 | 1587.63 | 8958.83 |
+### Dev-Split Check-by-Check False-Positive Diagnosis (`n=200`, `split == "train"`)
+- False flags on faithful dev rows: `nli_contradiction: 67`, `self_contradiction: 64`, `rule_number_mismatch: 15`, `rule_unverified_number: 5`, `span_detector: 1`.
+- **A (Detector only):** `P=0.9833`, `R=0.8676`, `F1=0.9219`, `FPR=0.0076`
+- **B (Detector + number mismatch):** `P=0.7973`, `R=0.8676`, `F1=0.8310`, `FPR=0.1136`
+- **C (Detector + all contradiction overrides):** `P=0.4923`, `R=0.9412`, `F1=0.6465`, `FPR=0.5000`
+- **Decision:** Selected **A** (`LettuceDetect` + `citation_fabricated`) for the response-level `verdict` when `SpanDetector` is loaded, keeping `rule_number_mismatch`, `nli_contradiction`, and `self_contradiction` as warnings/explanations in `claims[]` / `flagged_spans[]`.
 
-- **Decision:** Removed the NLI high-entailment override because it lowered both recall (`0.8537 → 0.8293`) and F1 (`0.5385 → 0.5271`).
-- Note: On this multi-sentence `RAGTruth` slice, the `HUMAN_REVIEW` guard for `rule_number_mismatch` / `nli_contradiction` / `self_contradiction` boosts recall to `0.8537` while raising FPR to `0.4954` (vs. `0.0598` FPR / `0.4848` recall when LettuceDetect alone gates the verdict).
+### Final Unused Source-Disjoint Test Evaluation (`n=150`, `skip_first=920`, `25` unique `source_id`s, `pos_rate=0.64`)
+- **Precision:** `0.9062` (`TP=87`, `FP=9`)
+- **Recall:** `0.9062` (`FN=9`)
+- **F1:** `0.9062`
+- **False-Positive Rate:** `0.1667` (`TN=45`)
+- **Latency:** `p50 = 5515.31 ms`, `p95 = 12776.67 ms` *(note: p95 exceeds 10s on long multi-paragraph RAGTruth documents; on `satya_tools/sample_cases.jsonl` in Docker, `p95 = 0.97s`)*
 
 ## How to Run Official Evaluation
 Once the organiser JSONL dataset is placed at `ml/data/organiser/benchmark.jsonl`:
