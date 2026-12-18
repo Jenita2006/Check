@@ -44,6 +44,14 @@ To stop:
 docker compose down
 ```
 
+#### Temporary Password-Gated Share Link (`cloudflared`)
+To share the running dashboard temporarily with a remote reviewer, set a strong password in `SHARE_PASSWORD` (never commit passwords to Git) and run:
+```bash
+SHARE_USER=satyacheck SHARE_PASSWORD='replace-with-strong-password' ./scripts/share.sh
+```
+This enables Nginx HTTP Basic Auth and a `25 MB` upload size limit (`client_max_body_size 25m`) in front of the frontend and opens a Cloudflare quick tunnel (`https://*.trycloudflare.com`).
+> **Important:** The share link works **only while `scripts/share.sh` is running**. Press `Ctrl+C` as soon as you finish to close the tunnel and remove external access.
+
 ---
 
 ### Option B: Run Natively (Without Docker)

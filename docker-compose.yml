@@ -30,6 +30,9 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
     container_name: satyacheck-frontend
+    environment:
+      - SHARE_USER=${SHARE_USER:-satyacheck}
+      - SHARE_PASSWORD=${SHARE_PASSWORD:-}
     ports:
       - "5173:80"
     depends_on:
