@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,6 +23,10 @@ logger = get_logger(__name__)
 ABSTAIN_MESSAGE = (
     "I could not find sufficient supporting evidence in your uploaded sources to answer this question reliably."
 )
+_QA_STOPWORDS = frozenset(
+    {"what", "when", "where", "which", "who", "whom", "whose", "why", "how", "is", "are", "was", "were", "the", "a", "an", "in", "on", "at", "of", "for", "to", "from", "by", "with", "and", "or", "many", "much"}
+)
+_QA_TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
 class QAService:
@@ -53,6 +58,43 @@ class QAService:
         )
         best_score = float(top_chunks[0].get("retrieval_score", 0.0)) if top_chunks else 0.0
         return top_chunks, best_score
+
+    def _has_sufficient_evidence(
+        self,
+        question: str,
+        top_chunks: list[dict[str, Any]],
+        best_score: float,
+    ) -> bool:
+        if not top_chunks:
+            return False
+        if best_score >= thresholds.retrieval.min_evidence_score:
+            return True
+
+        # Tabular/form PDFs (e.g. marksheets, invoices) get depressed MS-MARCO reranker logits.
+        # Accept when whole-word question terms match a retrieved chunk and dense similarity agrees.
+        q_tokens = {t for t in _QA_TOKEN_RE.findall(question.lower()) if t not in _QA_STOPWORDS and len(t) >= 2}
+        if not q_tokens:
+            return False
+
+        best_overlap = 0.0
+        for chunk in top_chunks:
+            c_tokens = set(_QA_TOKEN_RE.findall(str(chunk.get("text", "")).lower()))
+            overlap = len(q_tokens & c_tokens) / len(q_tokens)
+            if overlap > best_overlap:
+                best_overlap = overlap
+
+        if best_overlap < 0.5:
+            return False
+
+        registry = getattr(self.retriever, "registry", None)
+        if registry is not None and getattr(registry, "embedder", None) is not None:
+            q_emb = registry.encode([question])
+            c_embs = registry.encode([str(c.get("text", "")) for c in top_chunks])
+            if q_emb is not None and c_embs is not None:
+                max_cos = float((c_embs @ q_emb.T).max())
+                return max_cos >= 0.55
+
+        return best_score >= 0.05
 
     def _record_knowledge_gap(self, workspace_id: str, question: str, best_score: float) -> None:
         now = datetime.now(timezone.utc).isoformat()
@@ -96,7 +138,7 @@ class QAService:
 
         top_chunks, best_score = self._retrieve_for_question(request)
 
-        if not top_chunks or best_score < thresholds.retrieval.min_evidence_score:
+        if not self._has_sufficient_evidence(request.question, top_chunks, best_score):
             self._record_knowledge_gap(request.workspace_id, request.question, best_score)
             verification = VerifyResponse(
                 reliability_score=0.5,
@@ -105,7 +147,7 @@ class QAService:
                 flagged_spans=[],
                 recommendation="HUMAN_REVIEW",
                 verifiability="unverifiable",
-                calibrated=False,
+                calibrated=self.verify_service.registry.calibrator is not None,
                 latency_ms=0.0,
                 report_id=str(uuid.uuid4()),
             )
@@ -143,7 +185,7 @@ class QAService:
     def stream_ask(self, request: AskRequest) -> Iterator[str]:
         """Yield SSE events: draft tokens first, then final verification payload."""
         top_chunks, best_score = self._retrieve_for_question(request)
-        if not top_chunks or best_score < thresholds.retrieval.min_evidence_score:
+        if not self._has_sufficient_evidence(request.question, top_chunks, best_score):
             resp = self.ask(request)
             yield f"event: draft\ndata: {json.dumps({'token': resp.answer})}\n\n"
             yield f"event: verification\ndata: {json.dumps(resp.model_dump())}\n\n"
