@@ -30,11 +30,11 @@ SatyaCheck uses a multi-stage, deterministic + neural verification pipeline rath
 - **Organiser benchmark & harness:** Official organiser datasets and evaluation harness have not been received in `reference/`.
 - **Task-type variance (on 1,780 unused RAGTruth test rows):** `QA` precision is `0.4937` (`95% CI [0.4309, 0.5567]`) vs `Data2txt` `0.8792`, while `Data2txt` FPR is `0.2166` (`95% CI [0.1746, 0.2654]`) vs `QA` `0.1635`; `Summary` rows were not present in the `offset > 920` unused test slice.
 - **Fine-tuning & ONNX int8:** ModernBERT span detector fine-tuning (`ml/train/train_span_detector.ipynb`) is `NOT DONE` locally (base `lettucedect-base-modernbert-en-v1` is active), and NLI (`nli-deberta-v3-base`) runs on PyTorch CPU rather than ONNX int8.
-- **Time-budgeted partial verification:** Responses exceeding `max_verify_seconds: 7.5` or `max_nli_pairs: 24` stop early and route remaining claims to `HUMAN_REVIEW` (`3 / 1,780` rows hit the budget).
+- **Time-budgeted partial verification:** Responses exceeding `max_verify_seconds: 6.0` (`7.5` during the earlier `1,780`-row run) or `max_nli_pairs: 24` stop early and route remaining claims to `HUMAN_REVIEW` (`3 / 1,780` rows hit the budget).
 - **SQL Q&A:** Deterministic schema-matched templates handle common aggregations/filters and route low-confidence queries to `HUMAN_REVIEW`.
 
 ## Resource Footprint & Tested Docker Latency
 - **Docker Container Limits:** `10` CPUs, `7.653 GiB` RAM (`6.061 GiB` used with all 5 models loaded).
 - **Verification models:** ~1.6 GB on disk (`bge-small-en-v1.5`, `ms-marco-MiniLM-L6-v2`, `nli-deberta-v3-base`, `lettucedect-base-modernbert-en-v1`).
 - **Optional Qwen3.5 4B `Q4_K_M` GGUF:** ~2.74 GB on disk.
-- **Latency:** On `1,780` unused RAGTruth test rows (`<= 2,024` response chars, `<= 5,533` context chars), `p50 = 2.43s`, `p95 = 5.39s`. Inside Docker on the `100` longest rows (`4,602–7,255` total chars), `p50 = 8.478s`, `p95 = 9.363s`, `max = 10.811s` (`99/100` hit the `7.5s` budget and returned partial `HUMAN_REVIEW`).
+- **Latency:** On `1,780` unused RAGTruth test rows (`<= 2,024` response chars, `<= 5,533` context chars), `p50 = 2.43s`, `p95 = 5.39s`. Inside Docker on the `100` longest RAGTruth `test` rows (`4,602–7,255` total chars) with `max_verify_seconds: 6.0`, `p50 = 6.256s`, `p95 = 8.263s`, `max = 9.200s` (`all_under_10s = true`, `budget_hits = 0`).

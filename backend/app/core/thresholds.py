@@ -12,7 +12,7 @@ class RetrievalThresholds(BaseModel):
     top_k_rerank: int = 3
     rrf_k: int = 60
     min_evidence_score: float = 0.15
-    max_verify_seconds: float = 7.5
+    max_verify_seconds: float = 6.0
     max_nli_pairs: int = 24
 
 

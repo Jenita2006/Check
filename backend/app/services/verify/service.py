@@ -109,12 +109,12 @@ class VerificationService:
         # Mini-batched NLI inference respecting the wall-clock deadline
         nli_results: list[NLIScores] = []
         if enable_nli and nli_pairs:
-            for b_start in range(0, len(nli_pairs), 4):
-                if time.perf_counter() >= deadline:
+            for b_start in range(0, len(nli_pairs), 2):
+                if time.perf_counter() >= deadline - 0.5:
                     if "nli" not in unfinished_checks:
                         unfinished_checks.append("nli")
                     break
-                nli_results.extend(self.nli.predict_batch(nli_pairs[b_start : b_start + 4]))
+                nli_results.extend(self.nli.predict_batch(nli_pairs[b_start : b_start + 2]))
         nli_by_claim: dict[int, list[NLIScores]] = {c_idx: [] for c_idx in checkable_indices}
         for (c_idx, _), score in zip(pair_map[: len(nli_results)], nli_results):
             nli_by_claim[c_idx].append(score)
@@ -413,13 +413,15 @@ class VerificationService:
                     else "\n".join(dict.fromkeys(all_top_evidence_texts))
                 )
                 if self.registry.span_detector is not None:
-                    with ThreadPoolExecutor(max_workers=1) as pool:
-                        fut = pool.submit(self.span_detector.detect, combined_ctx, request.response_text)
-                        try:
-                            detected_spans = fut.result(timeout=max(0.5, remaining))
-                        except FuturesTimeoutError:
-                            unfinished_checks.append("span_detector")
-                            detected_spans = []
+                    pool = ThreadPoolExecutor(max_workers=1)
+                    fut = pool.submit(self.span_detector.detect, combined_ctx, request.response_text)
+                    try:
+                        detected_spans = fut.result(timeout=max(0.1, remaining))
+                    except FuturesTimeoutError:
+                        unfinished_checks.append("span_detector")
+                        detected_spans = []
+                    finally:
+                        pool.shutdown(wait=False, cancel_futures=True)
                 if detected_spans:
                     flagged_chars = sum(s.end_char - s.start_char for s in detected_spans)
                     span_coverage = min(1.0, flagged_chars / max(1, len(request.response_text)))

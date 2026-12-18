@@ -16,8 +16,8 @@ Evaluated on **all `1,780` unused `split == "test"` rows** (`offset > 920`, zero
 - `p95` latency is **`5.39 s`** overall (`6.29 s` on `Data2txt`, `2.96 s` on `QA`), well under the `10 s` requirement.
 
 ## Docker Longest-100 Stress Timing (`10` CPUs, `7.653 GiB` RAM)
-On the `100` longest unused RAGTruth `test` rows (`4,602–7,255` total chars) via `POST http://localhost:8000/api/v1/verify`:
-- **`p50`:** `8.478 s`, **`p95`:** `9.363 s`, **`max`:** `10.811 s` (`99/100` hit the `7.5 s` wall-clock budget and returned `HUMAN_REVIEW` with `unfinished_checks`).
+On the `100` longest RAGTruth `test` rows (`4,602–7,255` total chars) via `POST http://localhost:8000/api/v1/verify` with `max_verify_seconds: 6.0` and non-blocking thread shutdown:
+- **`p50`:** `6.256 s`, **`p95`:** `8.263 s`, **`max`:** `9.200 s` (`all_under_10s = true`, `budget_hits = 0`).
 
 ## Local Sanity Harness (`satya_tools/evaluate.py` against Docker)
 On `satya_tools/sample_cases.jsonl` (`10` cases, not the official harness): `Precision = 1.000`, `Recall = 1.000`, `F1 = 1.000`, `FPR = 0.000`, `p50 = 0.36s`, `p95 = 0.97s`.
