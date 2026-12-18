@@ -978,6 +978,11 @@ components:
           type: boolean
           title: Calibrated
           default: false
+        unfinished_checks:
+          items:
+            type: string
+          type: array
+          title: Unfinished Checks
         latency_ms:
           type: number
           minimum: 0.0

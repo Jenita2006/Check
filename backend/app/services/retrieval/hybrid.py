@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Any, Optional
 
 import faiss
@@ -17,17 +18,39 @@ def _tokenize(text: str) -> list[str]:
     return _WORD_RE.findall(text.lower())
 
 
+@dataclass
+class CorpusIndex:
+    chunks: list[dict[str, Any]]
+    bm25: Optional[BM25Okapi]
+    faiss_index: Optional[faiss.IndexFlatIP]
+
+
 class HybridRetriever:
     """Hybrid FAISS + BM25 retriever with RRF fusion and CrossEncoder reranking."""
 
     def __init__(self, registry: ModelRegistry) -> None:
         self.registry = registry
 
+    def build_index(self, chunks: list[dict[str, Any]]) -> CorpusIndex:
+        """Build BM25 and FAISS index once for a corpus of chunks."""
+        if not chunks:
+            return CorpusIndex(chunks=[], bm25=None, faiss_index=None)
+        texts = [c["text"] for c in chunks]
+        tokenized_corpus = [_tokenize(t) for t in texts]
+        bm25 = BM25Okapi(tokenized_corpus) if any(tokenized_corpus) else None
+        faiss_index = None
+        doc_embs = self.registry.encode(texts)
+        if doc_embs is not None:
+            faiss_index = faiss.IndexFlatIP(doc_embs.shape[1])
+            faiss_index.add(doc_embs)
+        return CorpusIndex(chunks=chunks, bm25=bm25, faiss_index=faiss_index)
+
     def search_chunks(
         self,
         query: str,
         chunks: list[dict[str, Any]],
         top_k: int | None = None,
+        corpus_index: Optional[CorpusIndex] = None,
     ) -> list[dict[str, Any]]:
         """Search a list of chunk dicts and return top_k reranked evidence items."""
         if not chunks or not query.strip():
@@ -46,32 +69,23 @@ class HybridRetriever:
             results.sort(key=lambda x: x["retrieval_score"], reverse=True)
             return results
 
-        texts = [c["text"] for c in chunks]
+        idx_obj = corpus_index or self.build_index(chunks)
 
         # 1. BM25 retrieval
-        tokenized_corpus = [_tokenize(t) for t in texts]
         bm25_scores = np.zeros(len(chunks), dtype="float32")
-        if any(tokenized_corpus):
-            bm25 = BM25Okapi(tokenized_corpus)
-            bm25_scores = np.asarray(bm25.get_scores(_tokenize(query)), dtype="float32")
-
+        if idx_obj.bm25 is not None:
+            bm25_scores = np.asarray(idx_obj.bm25.get_scores(_tokenize(query)), dtype="float32")
         bm25_ranked = np.argsort(-bm25_scores)[: thresholds.retrieval.top_k_bm25]
 
-        # 2. Dense FAISS retrieval (when embedding model is loaded)
+        # 2. Dense FAISS retrieval
         dense_ranked: list[int] = []
-        dense_scores = np.zeros(len(chunks), dtype="float32")
-        doc_embs = self.registry.encode(texts)
-        q_emb = self.registry.encode([query]) if doc_embs is not None else None
-        if doc_embs is not None and q_emb is not None:
-            dim = doc_embs.shape[1]
-            index = faiss.IndexFlatIP(dim)
-            index.add(doc_embs)
+        q_emb = self.registry.encode([query]) if idx_obj.faiss_index is not None else None
+        if idx_obj.faiss_index is not None and q_emb is not None:
             k_dense = min(thresholds.retrieval.top_k_dense, len(chunks))
-            scores, indices = index.search(q_emb, k_dense)
+            scores, indices = idx_obj.faiss_index.search(q_emb, k_dense)
             for sc, idx in zip(scores[0], indices[0]):
                 if idx >= 0:
                     dense_ranked.append(int(idx))
-                    dense_scores[int(idx)] = float(sc)
 
         # 3. Reciprocal Rank Fusion (RRF)
         rrf_k = thresholds.retrieval.rrf_k
@@ -87,24 +101,22 @@ class HybridRetriever:
         else:
             candidate_indices = [
                 idx for idx, _ in sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
-            ][: max(k_final * 3, 6)]
+            ][: max(k_final * 2, 6)]
 
-        # 4. CrossEncoder reranking (or RRF fallback if reranker not loaded)
+        # 4. CrossEncoder reranking
         candidates = [chunks[i] for i in candidate_indices]
         rerank_scores: Optional[list[float]] = None
         if self.registry.reranker is not None and candidates:
             pairs = [(query, c["text"]) for c in candidates]
             raw_scores = self.registry.reranker.predict(pairs, show_progress_bar=False)
-            # Sigmoid normalize logits to [0, 1] for interpretable retrieval quality
             rerank_scores = [float(1.0 / (1.0 + np.exp(-float(s)))) for s in raw_scores]
 
-        results: list[dict[str, Any]] = []
+        results = []
         for pos, (orig_idx, chunk) in enumerate(zip(candidate_indices, candidates)):
             item = dict(chunk)
             if rerank_scores is not None:
                 item["retrieval_score"] = round(rerank_scores[pos], 4)
             else:
-                # Normalize BM25/RRF proxy to (0, 1], with lexical overlap fallback for 1-doc corpora
                 bm25_val = float(bm25_scores[orig_idx])
                 if bm25_val > 0:
                     item["retrieval_score"] = round(min(1.0, bm25_val / (bm25_val + 2.0)), 4)

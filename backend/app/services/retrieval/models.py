@@ -121,7 +121,26 @@ class ModelRegistry:
         if self.calibrator is not None:
             logger.info("calibrator_loaded")
 
+        self._warmup()
         return self.status()
+
+    def _warmup(self) -> None:
+        """Run a tiny warmup pass at startup so first-request latency is stable."""
+        try:
+            if self.embedder is not None:
+                self.encode(["warmup sentence"])
+            if self.reranker is not None:
+                self.reranker.predict([("warmup", "warmup")], show_progress_bar=False)
+            if self.nli_model is not None and self.nli_tokenizer is not None:
+                import torch
+
+                enc = self.nli_tokenizer(["warmup"], ["warmup"], return_tensors="pt", truncation=True)
+                with torch.no_grad():
+                    _ = self.nli_model(**enc)
+            if self.span_detector is not None:
+                self.span_detector.predict(context=["warmup context"], answer="warmup answer", output_format="spans")
+        except Exception as exc:
+            logger.warning("model_warmup_warning", error=str(exc))
 
     def encode(self, texts: list[str]) -> Optional[np.ndarray]:
         """Encode texts with L2-normalized embeddings using the LRU cache."""

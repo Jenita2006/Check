@@ -11,7 +11,7 @@ services:
       - HF_HUB_OFFLINE=1
       - TRANSFORMERS_OFFLINE=1
       - HF_DATASETS_OFFLINE=1
-      - OMP_NUM_THREADS=1
+      - OMP_NUM_THREADS=4
       - KMP_DUPLICATE_LIB_OK=TRUE
       - DATA_DIR=/app/data
       - MODELS_DIR=/app/models

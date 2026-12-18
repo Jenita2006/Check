@@ -50,5 +50,6 @@ class VerifyResponse(BaseModel):
     recommendation: Literal["ACCEPT", "HUMAN_REVIEW", "REJECT"] = "HUMAN_REVIEW"
     verifiability: Literal["verifiable", "partially_verifiable", "unverifiable"] = "unverifiable"
     calibrated: bool = False
+    unfinished_checks: list[str] = Field(default_factory=list)
     latency_ms: float = Field(default=0.0, ge=0.0)
     report_id: str

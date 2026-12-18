@@ -103,15 +103,19 @@ Open **http://127.0.0.1:5173** in your browser.
 
 ---
 
-## Hardware & Model Notes
-- **Models used:**
-  - Embeddings: `BAAI/bge-small-en-v1.5` (MIT)
-  - Reranker: `cross-encoder/ms-marco-MiniLM-L6-v2` (Apache-2.0)
-  - NLI Contradiction: `cross-encoder/nli-deberta-v3-base` (Apache-2.0)
-  - Unsupported Spans: `KRLabsOrg/lettucedect-base-modernbert-en-v1` (MIT)
-  - Optional Generator (P7): `unsloth/Qwen3.5-4B-GGUF` (`Q4_K_M`, Apache-2.0; falls back to deterministic extractive citation synthesis if not downloaded)
-- **macOS Docker note:** Docker Desktop on macOS runs Linux containers on CPU without Apple GPU passthrough. `/api/v1/verify` is fast on CPU; for GPU-accelerated P7 generation, run the backend natively (Option B).
-- **Tested Input Lengths & Latency Budget:** Verified on `1,780` RAGTruth responses up to **`2,024` response chars** and **`5,533` context chars** (`p50 = 2.43s`, `p95 = 5.39s` on CPU). Requests enforce a `7.5s` verification budget (`max_verify_seconds: 7.5`, `max_nli_pairs: 24`) and return a partial result marked `HUMAN_REVIEW` if exceeded; hard API input cap is `50,000` chars.
+## Hardware, Models & Tested Limits
+- **Docker Container Limits Tested:** `10` CPUs, `7.653 GiB` RAM (`6.061 GiB` used with all 5 models loaded).
+- **Models (downloaded by `scripts/download_models.py` with pinned revisions in `models/manifest.json`):**
+  - Embeddings: `BAAI/bge-small-en-v1.5` (MIT, ~`134 MB`)
+  - Reranker: `cross-encoder/ms-marco-MiniLM-L6-v2` (Apache-2.0, ~`91 MB`)
+  - NLI Contradiction: `cross-encoder/nli-deberta-v3-base` (Apache-2.0, ~`738 MB`)
+  - Unsupported Spans: `KRLabsOrg/lettucedect-base-modernbert-en-v1` (MIT, ~`602 MB`)
+  - Optional Generator (P7): `unsloth/Qwen3.5-4B-GGUF` (`Q4_K_M`, Apache-2.0, ~`2.74 GB`; falls back to deterministic extractive citation synthesis if not downloaded)
+- **macOS Docker note:** Docker Desktop on macOS runs Linux containers on CPU without Apple GPU passthrough. `/api/v1/verify` runs on CPU; for GPU-accelerated P7 generation, run the backend natively (Option B).
+- **Tested Input Lengths & Latency Budget:**
+  - Across `1,780` unused RAGTruth `test` rows (`response_chars` up to `2,024`, `context_chars` up to `5,533`), `/verify` achieved `F1 = 0.8024`, `FPR = 0.1793`, `p50 = 2.43s`, `p95 = 5.39s` (and `QA` precision `0.4937`).
+  - Inside Docker on the `100` longest unused RAGTruth rows (`4,602–7,255` total chars), `p50 = 8.478s`, `p95 = 9.363s`, `max = 10.811s` (`99/100` hit the `7.5s` wall-clock budget and returned a partial result marked `HUMAN_REVIEW` with `unfinished_checks`).
+  - **Supported full-verification length:** up to `~2,000` response chars / `~3,500` context chars (`p95 < 6s` on CPU); longer inputs (up to `50,000` chars) return a partial `HUMAN_REVIEW` result at the `7.5s` budget.
 
 ## API Endpoints
 - `GET /api/v1/health` — system & loaded model status

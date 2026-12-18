@@ -4,6 +4,7 @@ import json
 import re
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -67,10 +68,13 @@ class VerificationService:
         persist: bool = True,
     ) -> VerifyResponse:
         start = time.perf_counter()
+        deadline = start + thresholds.retrieval.max_verify_seconds
         report_id = str(uuid.uuid4())
+        unfinished_checks: list[str] = []
 
         atomic_claims = split_into_claims(request.response_text)
         corpus_chunks = self._get_candidate_chunks(request)
+        corpus_index = self.retriever.build_index(corpus_chunks) if corpus_chunks else None
 
         checkable_indices = [
             i for i, c in enumerate(atomic_claims) if c.claim_type in ("factual", "inference")
@@ -80,18 +84,19 @@ class VerificationService:
         claim_evidence: dict[int, list[dict[str, Any]]] = {}
         nli_pairs: list[tuple[str, str]] = []
         pair_map: list[tuple[int, int]] = []  # (claim_idx, ev_idx)
-        budget_exceeded = False
         per_claim_nli = 1 if len(checkable_indices) > 8 else thresholds.retrieval.top_k_rerank
 
         for c_idx in checkable_indices:
-            if (time.perf_counter() - start) > thresholds.retrieval.max_verify_seconds:
-                budget_exceeded = True
+            if time.perf_counter() >= deadline:
+                if "retrieval" not in unfinished_checks:
+                    unfinished_checks.append("retrieval")
                 break
             claim = atomic_claims[c_idx]
             ev_list = self.retriever.search_chunks(
                 claim.text,
                 corpus_chunks,
                 top_k=thresholds.retrieval.top_k_rerank,
+                corpus_index=corpus_index,
             )
             claim_evidence[c_idx] = ev_list
             if enable_nli:
@@ -101,18 +106,26 @@ class VerificationService:
                     nli_pairs.append((ev["text"], claim.text))
                     pair_map.append((c_idx, e_idx))
 
-        # Batched NLI inference across all (evidence, claim) pairs
-        nli_results = self.nli.predict_batch(nli_pairs) if enable_nli else []
+        # Mini-batched NLI inference respecting the wall-clock deadline
+        nli_results: list[NLIScores] = []
+        if enable_nli and nli_pairs:
+            for b_start in range(0, len(nli_pairs), 4):
+                if time.perf_counter() >= deadline:
+                    if "nli" not in unfinished_checks:
+                        unfinished_checks.append("nli")
+                    break
+                nli_results.extend(self.nli.predict_batch(nli_pairs[b_start : b_start + 4]))
         nli_by_claim: dict[int, list[NLIScores]] = {c_idx: [] for c_idx in checkable_indices}
-        for (c_idx, _), score in zip(pair_map, nli_results):
+        for (c_idx, _), score in zip(pair_map[: len(nli_results)], nli_results):
             nli_by_claim[c_idx].append(score)
 
-        # Self-contradiction check across claims within the response
-        self_contradictions = (
-            detect_self_contradictions(atomic_claims, self.nli, use_nli=enable_nli)
-            if enable_self_contradiction
-            else []
-        )
+        # Self-contradiction check across claims within the response (only if budget remains)
+        if enable_self_contradiction and time.perf_counter() < deadline:
+            self_contradictions = detect_self_contradictions(atomic_claims, self.nli, use_nli=enable_nli)
+        else:
+            self_contradictions = []
+            if enable_self_contradiction and len(checkable_indices) >= 2:
+                unfinished_checks.append("self_contradiction")
         self_contra_by_id = {sc.claim_b_id: sc for sc in self_contradictions}
 
         claim_results: list[ClaimResult] = []
@@ -386,31 +399,42 @@ class VerificationService:
                     )
                 )
 
-        # Token-level span detector (LettuceDetect) over the full response against full context
+        # Token-level span detector (LettuceDetect) with wall-clock deadline guard
         span_coverage = 0.0
         detected_spans: list = []
         if enable_spans and (all_top_evidence_texts or request.source_context):
-            combined_ctx = (
-                "\n".join(request.source_context)
-                if request.source_context
-                else "\n".join(dict.fromkeys(all_top_evidence_texts))
-            )
-            detected_spans = self.span_detector.detect(combined_ctx, request.response_text)
-            if detected_spans:
-                flagged_chars = sum(s.end_char - s.start_char for s in detected_spans)
-                span_coverage = min(1.0, flagged_chars / max(1, len(request.response_text)))
-                existing_texts = {fs.text for fs in flagged_spans}
-                for ds in detected_spans:
-                    if ds.text not in existing_texts:
-                        flagged_spans.append(
-                            FlaggedSpan(
-                                text=ds.text,
-                                reason=build_explanation("span_detector", ds.text, combined_ctx, f"Unsupported span confidence {ds.score:.2f}."),
-                                start_char=ds.start_char,
-                                end_char=ds.end_char,
-                                check="span_detector",
+            remaining = deadline - time.perf_counter()
+            if remaining <= 0.1 and self.registry.span_detector is not None:
+                unfinished_checks.append("span_detector")
+            else:
+                combined_ctx = (
+                    "\n".join(request.source_context)
+                    if request.source_context
+                    else "\n".join(dict.fromkeys(all_top_evidence_texts))
+                )
+                if self.registry.span_detector is not None:
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        fut = pool.submit(self.span_detector.detect, combined_ctx, request.response_text)
+                        try:
+                            detected_spans = fut.result(timeout=max(0.5, remaining))
+                        except FuturesTimeoutError:
+                            unfinished_checks.append("span_detector")
+                            detected_spans = []
+                if detected_spans:
+                    flagged_chars = sum(s.end_char - s.start_char for s in detected_spans)
+                    span_coverage = min(1.0, flagged_chars / max(1, len(request.response_text)))
+                    existing_texts = {fs.text for fs in flagged_spans}
+                    for ds in detected_spans:
+                        if ds.text not in existing_texts:
+                            flagged_spans.append(
+                                FlaggedSpan(
+                                    text=ds.text,
+                                    reason=build_explanation("span_detector", ds.text, combined_ctx, f"Unsupported span confidence {ds.score:.2f}."),
+                                    start_char=ds.start_char,
+                                    end_char=ds.end_char,
+                                    check="span_detector",
+                                )
                             )
-                        )
 
         n_checked = len(checkable_indices)
         rule_failure_rate = (rule_failures / n_checked) if n_checked > 0 else 0.0
@@ -471,8 +495,8 @@ class VerificationService:
                     confirmed_contradiction = True
                     break
 
-            if budget_exceeded:
-                verdict = "partially_reliable"
+            if unfinished_checks:
+                verdict = "partially_reliable" if len(detected_spans) == 0 else "misleading"
                 recommendation = "HUMAN_REVIEW"
                 reliability_score = min(reliability_score, 0.50)
                 hallucination_probability = round(1.0 - reliability_score, 4)
@@ -506,6 +530,7 @@ class VerificationService:
             recommendation=recommendation,
             verifiability=scored.verifiability,
             calibrated=scored.calibrated,
+            unfinished_checks=unfinished_checks,
             latency_ms=latency_ms,
             report_id=report_id,
         )

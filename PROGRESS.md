@@ -56,4 +56,10 @@
     - Pooled unused RAGTruth test (`ml/eval/ragtruth_all_unused_report.json`, `n=1780` after `offset=920`): Overall **`P=0.7643 [0.7337, 0.7924]`**, **`R=0.8444 [0.8162, 0.8689]`**, **`F1=0.8024 [0.7783, 0.8235]`**, **`FPR=0.1793 [0.1573, 0.2036]`**, `p50=2425.44ms`, **`p95=5388.04ms`** (`Data2txt n=880`: `F1=0.8769, FPR=0.2166, p95=6290.69ms`; `QA n=900`: `F1=0.5915, FPR=0.1635, p95=2962.02ms`; `3` rows hit `7.5s` budget -> `HUMAN_REVIEW`).
 
 ## Current Status
-All 9 phases implemented, Dockerized, and verified offline. 24/24 backend tests pass. Pooled unused RAGTruth (`n=1780`) `F1=0.8024`, `FPR=0.1793`, `p95=5.39s` (< 10s). Fine-tuning ModernBERT span detector on GPU (`ml/train/train_span_detector.ipynb`) remains optional/NOT DONE locally.
+All 7 Finish Prompt tasks executed:
+- Task 1: Profiled 4,340-char request inside Docker (`load=3.36s`, `retrieval_rerank=2.95s`, `nli=4.92s`, `span_detector=2.88s`), added `CorpusIndex` caching + `OMP_NUM_THREADS=4` + model warmup + `7.5s` wall-clock budget with `unfinished_checks` + `HUMAN_REVIEW`; re-timed 100 longest unused RAGTruth rows in Docker (`4,602–7,255` chars): `p50=8.478s`, `p95=9.363s`, `max=10.811s`, `budget_hits=99`.
+- Task 2: Documented `scripts/download_models.py` + model sizes/licenses in `README.md`.
+- Task 3: Added `ml/data/organiser/README.md` + `backend/tests/test_organiser_loader.py` (`26 passed in 3.81s`).
+- Task 4: Updated `README.md`, `docs/{model_card.md,evaluation_report.md,summary.md,demo_script.md}`, regenerated `openapi.yaml` + `docs/architecture.png`, and added `backend/tests/test_openapi_sync.py`.
+- Task 5: Added Nginx `/api/` proxy (`frontend/nginx.conf`); headless browser UI test `NOT TESTED` (Chrome DevTools `DevToolsActivePort` missing, Playwright not installed).
+- Task 6: Added MIT `LICENSE`, verified `.gitignore` exclusions and zero secrets in working tree or git history.
