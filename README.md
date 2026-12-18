@@ -120,12 +120,12 @@ Open **http://127.0.0.1:5173** in your browser.
 
 ## Hardware, Models & Tested Limits
 - **Docker Container Limits Tested:** `10` CPUs, `7.653 GiB` RAM (`6.061 GiB` used with all 5 models loaded).
-- **Models (downloaded by `scripts/download_models.py` with pinned revisions in `models/manifest.json`):**
-  - Embeddings: `BAAI/bge-small-en-v1.5` (MIT, ~`134 MB`)
-  - Reranker: `cross-encoder/ms-marco-MiniLM-L6-v2` (Apache-2.0, ~`91 MB`)
-  - NLI Contradiction: `cross-encoder/nli-deberta-v3-base` (Apache-2.0, ~`738 MB`)
-  - Unsupported Spans: `KRLabsOrg/lettucedect-base-modernbert-en-v1` (MIT, ~`602 MB`)
-  - Optional Generator (P7): `unsloth/Qwen3.5-4B-GGUF` (`Q4_K_M`, Apache-2.0, ~`2.74 GB`; falls back to deterministic extractive citation synthesis if not downloaded)
+- **Models (downloaded by `scripts/download_models.py` with pinned revisions in `models/manifest.json`; measured `du -sh` sizes = `5.0 GB` total in `1,547.45 s`):**
+  - Embeddings: `BAAI/bge-small-en-v1.5` (MIT, `269 MB` on disk)
+  - Reranker: `cross-encoder/ms-marco-MiniLM-L6-v2` (Apache-2.0, `205 MB` on disk)
+  - NLI Contradiction: `cross-encoder/nli-deberta-v3-base` (Apache-2.0, `1.4 GB` on disk)
+  - Unsupported Spans: `KRLabsOrg/lettucedect-base-modernbert-en-v1` (MIT, `586 MB` on disk)
+  - Optional Generator (P7): `unsloth/Qwen3.5-4B-GGUF` (`Q4_K_M`, Apache-2.0, `2.6 GB` on disk; falls back to deterministic extractive citation synthesis if not downloaded)
 - **macOS Docker note:** Docker Desktop on macOS runs Linux containers on CPU without Apple GPU passthrough. `/api/v1/verify` runs on CPU; for GPU-accelerated P7 generation, run the backend natively (Option B).
 - **Tested Input Lengths & Latency Budget:**
   - Across `1,780` unused RAGTruth `test` rows (`response_chars` up to `2,024`, `context_chars` up to `5,533`), `/verify` achieved `F1 = 0.8024`, `FPR = 0.1793`, `p50 = 2.43s`, `p95 = 5.39s` (and `QA` precision `0.4937`).
