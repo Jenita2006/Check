@@ -37,4 +37,4 @@ SatyaCheck uses a multi-stage, deterministic + neural verification pipeline rath
 - **Docker Container Limits:** `10` CPUs, `7.653 GiB` RAM (`6.061 GiB` used with all 5 models loaded).
 - **Verification models:** ~1.6 GB on disk (`bge-small-en-v1.5`, `ms-marco-MiniLM-L6-v2`, `nli-deberta-v3-base`, `lettucedect-base-modernbert-en-v1`).
 - **Optional Qwen3.5 4B `Q4_K_M` GGUF:** ~2.74 GB on disk.
-- **Latency:** On `1,780` unused RAGTruth test rows (`<= 2,024` response chars, `<= 5,533` context chars), `p50 = 2.43s`, `p95 = 5.39s`. Inside Docker on the `100` longest RAGTruth `test` rows (`4,602–7,255` total chars) with `max_verify_seconds: 6.0`, `p50 = 6.256s`, `p95 = 8.263s`, `max = 9.200s` (`all_under_10s = true`, `budget_hits = 0`).
+- **Latency:** On `1,780` unused RAGTruth test rows (`<= 2,024` response chars, `<= 5,533` context chars), `p50 = 2.43s`, `p95 = 5.39s`. Inside Docker on the `100` longest RAGTruth `test` rows (`4,602–7,255` total chars) with `max_verify_seconds: 6.0`, `p50 = 6.256s`, `p95 = 8.263s`, `max = 9.200s` (`all_under_10s = true`; `100/100` returned partial `HUMAN_REVIEW` results with `unfinished_checks`).

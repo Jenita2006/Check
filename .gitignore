@@ -11,7 +11,8 @@ __pycache__/
 *.egg-info/
 
 # Local models, data, databases
-/models/
+/models/*
+!/models/calibrator.joblib
 /data/
 ml/data/ragtruth/
 *.db

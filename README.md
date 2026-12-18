@@ -119,7 +119,7 @@ Open **http://127.0.0.1:5173** in your browser.
 - **macOS Docker note:** Docker Desktop on macOS runs Linux containers on CPU without Apple GPU passthrough. `/api/v1/verify` runs on CPU; for GPU-accelerated P7 generation, run the backend natively (Option B).
 - **Tested Input Lengths & Latency Budget:**
   - Across `1,780` unused RAGTruth `test` rows (`response_chars` up to `2,024`, `context_chars` up to `5,533`), `/verify` achieved `F1 = 0.8024`, `FPR = 0.1793`, `p50 = 2.43s`, `p95 = 5.39s` (and `QA` precision `0.4937`).
-  - Inside Docker on the `100` longest RAGTruth `test` rows (`4,602–7,255` total chars) with `max_verify_seconds: 6.0` and non-blocking thread shutdown, `p50 = 6.256s`, `p95 = 8.263s`, `max = 9.200s` (`all_under_10s = true`, `budget_hits = 0`).
+  - Inside Docker on the `100` longest RAGTruth `test` rows (`4,602–7,255` total chars) with `max_verify_seconds: 6.0` and non-blocking thread shutdown, `p50 = 6.256s`, `p95 = 8.263s`, `max = 9.200s` (`all_under_10s = true`; all `100/100` returned partial `HUMAN_REVIEW` results with `unfinished_checks`).
   - **Supported full-verification length:** up to `~2,000` response chars / `~3,500` context chars (`p95 < 6s` on CPU); longer inputs (up to `50,000` chars) are capped by the `6.0s` wall-clock budget (returning a partial `HUMAN_REVIEW` result under `10s` if exceeded).
 
 ## API Endpoints

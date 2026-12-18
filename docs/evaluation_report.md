@@ -17,7 +17,7 @@ Evaluated on **all `1,780` unused `split == "test"` rows** (`offset > 920`, zero
 
 ## Docker Longest-100 Stress Timing (`10` CPUs, `7.653 GiB` RAM)
 On the `100` longest RAGTruth `test` rows (`4,602–7,255` total chars) via `POST http://localhost:8000/api/v1/verify` with `max_verify_seconds: 6.0` and non-blocking thread shutdown:
-- **`p50`:** `6.256 s`, **`p95`:** `8.263 s`, **`max`:** `9.200 s` (`all_under_10s = true`, `budget_hits = 0`).
+- **`p50`:** `6.256 s`, **`p95`:** `8.263 s`, **`max`:** `9.200 s` (`all_under_10s = true`; `100/100` hit the `6.0 s` wall-clock budget and returned partial `HUMAN_REVIEW` results with `unfinished_checks`: `span_detector`=41, `nli,span_detector`=55, `nli,self_contradiction,span_detector`=3, `retrieval,nli,self_contradiction,span_detector`=1).
 
 ## Local Sanity Harness (`satya_tools/evaluate.py` against Docker)
 On `satya_tools/sample_cases.jsonl` (`10` cases, not the official harness): `Precision = 1.000`, `Recall = 1.000`, `F1 = 1.000`, `FPR = 0.000`, `p50 = 0.36s`, `p95 = 0.97s`.
