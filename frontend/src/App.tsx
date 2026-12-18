@@ -332,7 +332,7 @@ export default function App() {
 
           {askResult && (
             <div className="card">
-              <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
                 <span
                   className={`badge ${
                     askResult.verification.recommendation === "ACCEPT"
@@ -345,14 +345,32 @@ export default function App() {
                   {askResult.verification.recommendation}
                 </span>
                 <span className="badge badge-ok">mode: {askResult.mode}</span>
+                <span
+                  className={`badge ${
+                    askResult.verification.recommendation === "ACCEPT"
+                      ? "badge-ok"
+                      : askResult.verification.recommendation === "REJECT"
+                      ? "badge-err"
+                      : "badge-warn"
+                  }`}
+                >
+                  Reliability: {(askResult.verification.reliability_score * 100).toFixed(1)}% ({askResult.verification.verdict})
+                </span>
                 {!askResult.verification.calibrated && <span className="badge badge-warn">Uncalibrated</span>}
               </div>
               <h3>Answer</h3>
               <p>{askResult.answer}</p>
               {askResult.sql_query && (
-                <pre style={{ background: "#0f172a", color: "#f8fafc", padding: 12, borderRadius: 8 }}>
-                  {askResult.sql_query}
-                </pre>
+                <div>
+                  <pre style={{ background: "#0f172a", color: "#f8fafc", padding: 12, borderRadius: 8 }}>
+                    {askResult.sql_query}
+                  </pre>
+                  {askResult.sql_rows && askResult.sql_rows.length > 0 && (
+                    <pre style={{ background: "#f1f5f9", color: "#0f172a", padding: 10, borderRadius: 8, fontSize: "0.85rem" }}>
+                      {JSON.stringify(askResult.sql_rows, null, 2)}
+                    </pre>
+                  )}
+                </div>
               )}
               <EvidenceSplitView result={askResult.verification} />
             </div>
@@ -426,6 +444,18 @@ export default function App() {
                   <div className="metric-value">{verifyResult.verifiability}</div>
                 </div>
               </div>
+
+              {verifyResult.flagged_spans.length > 0 && (
+                <div style={{ marginBottom: 14 }}>
+                  <h4>Flagged Spans ({verifyResult.flagged_spans.length})</h4>
+                  {verifyResult.flagged_spans.map((fs, i) => (
+                    <div key={i} className="flag-item">
+                      <strong>“{fs.text}”</strong>
+                      <div className="subtitle">{fs.reason}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <EvidenceSplitView result={verifyResult} />
             </div>
