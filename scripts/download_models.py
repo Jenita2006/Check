@@ -13,8 +13,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
+
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+
+IGNORE_PATTERNS = [
+    "*.h5",
+    "*.ot",
+    "*.msgpack",
+    "flax_model*",
+    "tf_model*",
+    "rust_model*",
+    "onnx/*",
+    "*.onnx",
+    "*.onnx_data",
+    "openvino/*",
+]
 
 MODELS_SPEC = [
     {
@@ -71,6 +88,16 @@ def download_all(
         "models": {},
     }
 
+    def _with_retries(fn, label: str, attempts: int = 3):
+        for attempt in range(1, attempts + 1):
+            try:
+                return fn()
+            except Exception as exc:
+                if attempt == attempts:
+                    raise
+                print(f"Retry {attempt}/{attempts - 1} for {label} after error: {exc}")
+                time.sleep(2 * attempt)
+
     for spec in MODELS_SPEC:
         repo_id = spec["repo_id"]
         slug = repo_id.replace("/", "__")
@@ -78,10 +105,14 @@ def download_all(
         info = api.model_info(repo_id=repo_id)
         sha = info.sha or "unknown"
         print(f"Downloading {repo_id} (rev={sha[:12]}, license={spec['license']}) -> {target_dir}")
-        snapshot_download(
-            repo_id=repo_id,
-            revision=sha if sha != "unknown" else None,
-            local_dir=str(target_dir),
+        _with_retries(
+            lambda: snapshot_download(
+                repo_id=repo_id,
+                revision=sha if sha != "unknown" else None,
+                local_dir=str(target_dir),
+                ignore_patterns=IGNORE_PATTERNS,
+            ),
+            repo_id,
         )
         manifest["models"][spec["key"]] = {  # type: ignore[index]
             "repo_id": repo_id,
@@ -97,11 +128,14 @@ def download_all(
         info = api.model_info(repo_id=llm["repo_id"])
         sha = info.sha or "unknown"
         print(f"Downloading {llm['repo_id']}/{llm['filename']} -> {llm_dir}")
-        downloaded_path = hf_hub_download(
-            repo_id=llm["repo_id"],
-            filename=llm["filename"],
-            revision=sha if sha != "unknown" else None,
-            local_dir=str(llm_dir),
+        downloaded_path = _with_retries(
+            lambda: hf_hub_download(
+                repo_id=llm["repo_id"],
+                filename=llm["filename"],
+                revision=sha if sha != "unknown" else None,
+                local_dir=str(llm_dir),
+            ),
+            llm["filename"],
         )
         manifest["models"]["generator"] = {  # type: ignore[index]
             "repo_id": llm["repo_id"],
