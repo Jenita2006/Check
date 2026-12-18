@@ -130,3 +130,4 @@ Open **http://127.0.0.1:5173** in your browser.
 - `GET /api/v1/reports/{id}`, `GET /api/v1/reports/{id}/passport` — audit report & Evidence Passport export
 - `GET /api/v1/reviews`, `POST /api/v1/reviews/{id}` — human review queue
 - `POST /api/v1/stress-test`, `GET /api/v1/conflicts`, `POST /api/v1/lms/gate`, `GET /api/v1/knowledge-gaps`
+# Check
